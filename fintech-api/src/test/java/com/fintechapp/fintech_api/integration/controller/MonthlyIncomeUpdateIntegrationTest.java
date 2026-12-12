@@ -106,6 +106,16 @@ class MonthlyIncomeUpdateIntegrationTest extends BaseIntegrationTest {
   }
 
   @Test
+  void legacyUsdWritePreservesSubCentAmountInResponseAndCarryForward() throws Exception {
+    var owner = createUser("income-subcent@example.com", "Password123!", "income-subcent");
+    var response = update(authHeader(owner), 0, 2024, 1.005);
+
+    assertEquals("USD", response.at("/data/currency").asString());
+    assertEquals(1.005, response.at("/data/monthlyIncome").asDouble());
+    expected(owner, 1, 2024, 1.005, 0);
+  }
+
+  @Test
   void validationAndAuthenticationKeepExistingOrderAndMessages() throws Exception {
     var owner =
         createUser("income-update-error@example.com", "Password123!", "income-update-error");
