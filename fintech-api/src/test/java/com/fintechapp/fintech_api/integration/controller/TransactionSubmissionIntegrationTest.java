@@ -116,6 +116,26 @@ class TransactionSubmissionIntegrationTest extends BaseIntegrationTest {
         assertLedger(0, 0);
     }
 
+    @Test
+    void accountDeletionPurgesReceiptForAnAlreadyDeletedTransaction() throws Exception {
+        UUID submissionId = UUID.randomUUID();
+        String created = submit(submissionId, "Lunch").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String transactionId = objectMapper.readTree(created).at("/data/transaction/id").asText();
+        mockMvc.perform(delete("/api/transactions/{id}", transactionId)
+                .header(authHeaderName(), authHeader(user))).andExpect(status().isOk());
+        assertEquals(1, receiptCount());
+
+        mockMvc.perform(delete("/api/users/{userId}", user.getId())
+                .header(authHeaderName(), authHeader(user))).andExpect(status().isOk());
+        assertEquals(0, receiptCount());
+    }
+
+    private int receiptCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transaction_submissions WHERE user_id = ?",
+                Integer.class, user.getId());
+    }
+
     private ResultActions submit(UUID id, String name) throws Exception {
         return mockMvc.perform(post("/api/transactions")
                 .header(authHeaderName(), authHeader(user))
