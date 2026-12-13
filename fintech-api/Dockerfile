@@ -1,12 +1,12 @@
 FROM maven:3.9-eclipse-temurin-21-alpine AS build
 WORKDIR /app
-COPY pom.xml .
+COPY pom.xml maven-docker-settings.xml ./
 
 # Force Maven to recheck cached misses while resolving the parent and imported BOMs.
-RUN mvn -B -U validate || (sleep 5 && mvn -B -U validate) || (sleep 15 && mvn -B -U validate)
+RUN mvn -s maven-docker-settings.xml -B -U validate || (sleep 5 && mvn -s maven-docker-settings.xml -B -U validate) || (sleep 15 && mvn -s maven-docker-settings.xml -B -U validate)
 
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn -s maven-docker-settings.xml -B clean package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
