@@ -29,10 +29,24 @@ for raw, scale, legacy_accepted, decimal_accepted in [
     assert (legacy_valid, exact) == (legacy_accepted, decimal_accepted), raw
     print(raw, scale, "legacy", legacy_valid, "proposed", exact)
 
-# Illustrative response size. Excludes tuple/index overhead and compression.
-sample = dumps(dict(success=True, message="Transaction created", data=dict(
-    id="a"*36, userId="b"*36, budgetId="c"*36, name="Synthetic purchase",
-    category="Food", amount=52.31, originalCurrency="CAD", originalAmount=52.31,
-    date="2026-02-01T00:00:00Z", type="EXPENSE")))
-print("Bytes per snapshot", len(sample.encode()))
-print("Annual raw bytes", (len(sample.encode()) + 36 + 16 + 64)*10000*5*365)
+# Current TransactionDataResponse shape. Synthetic values only.
+for shape, budget in [
+    ("unbudgeted income", None),
+    ("budgeted expense", dict(id="c" * 36, category="Food", limit=100.0, spent=52.31)),
+]:
+    transaction = dict(
+        id="a" * 36, name="Synthetic transaction", date="2026-02-01T00:00:00Z",
+        category="Food" if budget else "Income", type="EXPENSE" if budget else "INCOME",
+        isTransfer=False, amount=52.31, baseCurrency="CAD", originalAmount=52.31,
+        originalCurrency="CAD", description=None, budget=budget,
+        budgetId=budget["id"] if budget else None, classification=None,
+        isCreditCardPayment=False,
+    )
+    response = dict(success=True, message="Transaction created successfully",
+                    data=dict(transaction=transaction))
+    snapshot_bytes = len(dumps(response, separators=(",", ":")).encode("utf-8"))
+    print(shape, "snapshot bytes", snapshot_bytes)
+    receipt_bytes = snapshot_bytes + 36 + 16 + 64
+    for writes_per_day in (1, 5, 20):
+        print("writes per owner per day", writes_per_day, "annual raw bytes",
+              receipt_bytes * 10_000 * writes_per_day * 365)

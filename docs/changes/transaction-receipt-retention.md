@@ -23,3 +23,13 @@ The existing synthetic comparison script passed. The committed HTTP flow is cove
 ## Independent review and disposition
 
 Pending independent review and a retention policy decision.
+
+### Retention decision for review
+
+Rechecked main at ee060d6 with level 3 architecture review. The mobile draft key lives in memory and is cleared on success or dismissal. That client behavior supplies no guaranteed upper limit for HTTP replay. The server locks the owner, compares the normalized request fingerprint and returns the stored creation response for a match. V29 keys receipts by owner and submission UUID. A transaction deletion leaves the receipt intact and an account deletion cascades to it.
+
+Recommend account-lifetime retention as the current contract. Matching retries should continue to return the original creation result, including after transaction deletion. Altered input returns 409 and neither path recreates a transaction. Existing HTTP integration tests cover committed retries, concurrent submissions, altered input, transaction deletion and account deletion.
+
+If storage measurements later justify expiry, propose stamping new receipts and replacing an expired snapshot with an owner-scoped fingerprint tombstone. Keep undated receipts replayable until an explicit policy covers them. At the approved UTC cutoff, a matching request would return 410, altered input would still return 409, and the key would stay reserved until account deletion. Test before, at and after the cutoff with an injected clock, plus concurrent replay and cleanup under the existing owner lock. Any client handling of 410 must avoid automatically resubmitting with a new key. Decide the retention window, tombstone lifetime and installed-client behavior before implementing expiry.
+
+The updated synthetic fixture models the current nested creation response, including optional budget data. Its totals count compact UTF-8 JSON plus the 36-byte synthetic owner ID, 16-byte UUID and 64-byte fingerprint. PostgreSQL row and index overhead, compression and backups are outside the estimate. Run `python3 docs/benchmarks/contracts.py` to reproduce the estimate. The fixture produced 429 bytes for unbudgeted income and 549 bytes for a budgeted expense. For 10,000 owners at one, five or twenty receipts per owner per day, the annual raw estimate is 1.99–2.43 GB, 9.95–12.14 GB or 39.79–48.55 GB respectively. These scenarios describe synthetic workloads. The storage decision needs production aggregate sizing before a retention window can be justified.
