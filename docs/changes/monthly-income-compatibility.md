@@ -23,3 +23,17 @@ The synthetic comparison script passed, including the 1.005 USD precision case. 
 ## Independent review and disposition
 
 Pending independent review and agreement on the decimal write contract.
+
+### Contract decision for review
+
+Rechecked main at ee060d6 with level 3 architecture review. The first slice is the expected-income baseline written by `PATCH /api/users/me/monthly-income`. The numeric request accepts finite nonnegative amounts including USD 1.005. The stored value carries forward from its effective UTC month. Actual income is calculated from the ledger. Reports can use expected income when actual income is absent. Refund classification and historical FX remain ledger concerns. The account currency update path checks for existing monthly income before allowing a currency change, so a baseline must keep its recorded currency semantics.
+
+Propose adding a distinct optional `monthlyIncomeDecimal` string to the existing request. Require exactly one of it and the numeric `monthlyIncome` field. Keep the existing numeric request, validation and response behavior for installed clients. For the decimal input, use plain decimal notation, accept zero, reject negatives and reject excess precision without rounding. Trailing zeros may be normalized before checking scale. Resolve the allowed scale from the authenticated account's currency and reject values that cannot round-trip through the existing numeric response. The synthetic fixture exercises illustrative scales of 0, 2 and 3. Approval must define the supported currency-to-scale mapping before implementation.
+
+On approval, add nullable decimal and currency fields alongside the existing baseline. Keep pre-upgrade rows as legacy values. Write the decimal and compatibility number atomically under the existing owner lock. A numeric overwrite of the same effective month clears the decimal metadata. Keep readers on the legacy field during the first rollout and compare expected income, budget remaining and percentages before switching any report. Existing routes that write a baseline, including account setup, must preserve or clear metadata according to the write contract.
+
+Verify fresh and populated PostgreSQL schemas. Cover the December-to-January boundary, carry-forward, explicit zero superseding an earlier baseline, numeric overwrite, failed-write rollback and unchanged historical FX and refund-derived projections. The existing HTTP tests already cover numeric sub-cent carry-forward, owner isolation and actual income lookup. Review the request shape and scale mapping before introducing storage or API changes.
+
+### Comparison fixture verification
+
+Ran `python3 docs/benchmarks/contracts.py` against the documented proposal. It checks legacy and proposed acceptance independently across zero, negatives, sub-cent USD, representative scales, trailing zeros, nonfinite strings, scientific notation and values that lose precision in a numeric response.
