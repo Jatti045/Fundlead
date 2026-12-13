@@ -30,6 +30,7 @@ import { TransactionType } from "@/types/transaction/types";
 import type { ITransaction } from "@/types/transaction/types";
 import type { IFinancialSummary } from "@/types/financialSummary/types";
 import type { IBudget } from "@/types/budget/types";
+import type { IRecurringPayment } from "@/types/recurring/types";
 
 const textMock = Text as unknown as jest.Mock;
 const touchableOpacityMock = TouchableOpacity as unknown as jest.Mock;
@@ -348,6 +349,58 @@ describe("Index", () => {
     expect(renderedText("Left after spending")).toBe(true);
     expect(renderedText("Upcoming Bills")).toBe(false);
     expect(renderedText("Next estimated bill")).toBe(false);
+  });
+
+  it("shows every returned upcoming bill only when the Home preview is expanded", async () => {
+    const now = Date.now();
+    const bills = Array.from({ length: 12 }, (_, index): IRecurringPayment => ({
+      seriesKey: `bill-${index + 1}`,
+      name: `Test bill ${index + 1}`,
+      expectedAmount: index + 10,
+      currency: "USD",
+      cadence: "MONTHLY",
+      intervalDays: 30,
+      nextExpectedDate: new Date(
+        now + (index + 10) * 86_400_000,
+      ).toISOString(),
+      lastOccurredDate: new Date(
+        now + (index - 20) * 86_400_000,
+      ).toISOString(),
+      occurrences: 4,
+      confidence: "HIGH",
+      usualDayOfMonth: null,
+      amountChange: null,
+      matchedTransactions: [],
+    }));
+    mockedRecurringFetch.mockResolvedValue({
+      success: true,
+      data: { recurringPayments: bills },
+    });
+    const { tree } = await setup();
+    const buttons = () => tree.root.findAllByType(TouchableOpacity);
+    const press = (label: string) => {
+      const button = buttons().find((node) =>
+        String(node.props.accessibilityLabel).startsWith(label),
+      );
+      expect(button).toBeDefined();
+      renderer.act(() => button!.props.onPress());
+    };
+    const visibleBills = () =>
+      buttons()
+        .map((node) => String(node.props.accessibilityLabel))
+        .filter((label) => label.startsWith("Bill Test bill "))
+        .map((label) => label.slice("Bill ".length).split(",")[0]);
+    const names = bills.map(({ name }) => name);
+
+    expect(visibleBills()).toEqual(names.slice(0, 2));
+    press("See all upcoming bills");
+    expect(visibleBills()).toEqual(names);
+    press("Bill Test bill 12,");
+    expect(renderedText("Based on 4 occurrences.")).toBe(true);
+    press("Show fewer upcoming bills");
+    expect(visibleBills()).toEqual(names.slice(0, 2));
+    expect(mockedRecurringFetch).toHaveBeenCalledTimes(1);
+    renderer.act(() => tree.unmount());
   });
 
   it("wires the shared month picker to the calendar", async () => {
