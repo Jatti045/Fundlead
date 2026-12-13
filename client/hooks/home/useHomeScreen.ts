@@ -77,7 +77,7 @@ export const useHomeScreen = () => {
     const hidden = new Set(dismissedKeys);
     const billName = (key: string) => names.get(key) ?? key;
     return {
-      upcomingBills: all.filter((bill) => !hidden.has(bill.seriesKey)).slice(0, 5),
+      upcomingBills: all.filter((bill) => !hidden.has(bill.seriesKey)),
       hiddenBills: dismissedKeys.map((key) => ({ key, name: billName(key) })),
       latestBillChange: latestChange && { ...latestChange, name: billName(latestChange.key) },
     };
