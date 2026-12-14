@@ -1,22 +1,25 @@
 package com.fintechapp.fintech_api.controller;
 
-import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade;
+import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule;
+import com.fintechapp.fintech_api.categorization.infrastructure.workflow.HistoricalRuleWorkflow;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
 import com.fintechapp.fintech_api.service.CategorizationRuleService;
 import jakarta.validation.Valid;
 import java.util.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/categorization-rules")
 public class CategorizationRuleController {
   private final CategorizationRuleService rules;
-  private final HistoricalRuleFacade historicalApply;
+  private final HistoricalRuleWorkflow historicalApply;
 
   public CategorizationRuleController(
-      CategorizationRuleService rules, HistoricalRuleFacade historicalApply) {
+      CategorizationRuleService rules, HistoricalRuleWorkflow historicalApply) {
     this.rules = rules;
     this.historicalApply = historicalApply;
   }
@@ -74,7 +77,12 @@ public class CategorizationRuleController {
       @AuthenticationPrincipal AuthenticatedUser auth,
       @PathVariable String id,
       @RequestBody ApplyRequest body) {
-    return new Result<>(true, historicalApply.apply(auth, id, body.token()));
+    try {
+      return new Result<>(true, historicalApply.apply(rules.userId(auth), id, body.token()));
+    } catch (ApplyHistoricalRule.StalePreview stale) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "History or rules changed. Preview again before applying");
+    }
   }
 
   @PostMapping("/applications/{id}/undo")

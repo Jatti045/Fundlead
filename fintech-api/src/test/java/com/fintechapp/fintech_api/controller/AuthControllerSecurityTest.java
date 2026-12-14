@@ -1,19 +1,25 @@
 package com.fintechapp.fintech_api.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fintechapp.fintech_api.config.SecurityConfig;
-import com.fintechapp.fintech_api.dto.user.UserDataResponse;
-import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.security.JsonAuthenticationEntryPoint;
 import com.fintechapp.fintech_api.security.JwtAuthenticationFilter;
 import com.fintechapp.fintech_api.security.JwtService;
+import com.fintechapp.fintech_api.useraccount.application.AccountActor;
+import com.fintechapp.fintech_api.useraccount.application.AccountRejection;
+import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
+import com.fintechapp.fintech_api.useraccount.application.ChangePassword.PasswordChange;
+import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts.Profile;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
+import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -27,11 +33,12 @@ import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilte
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest({AuthController.class, UserController.class})
 @Import({
   com.fintechapp.fintech_api.security.RecoveryClientSource.class,
   SecurityConfig.class,
@@ -55,7 +62,7 @@ class AuthControllerSecurityTest {
 
   @MockitoBean private AuthService authService;
 
-  @MockitoBean private TransactionalUserFacade userFacade;
+  @MockitoBean private UserWorkflow userWorkflow;
 
   @Test
   void returnsUnauthorizedWhenTokenIsMissing() throws Exception {
@@ -116,22 +123,19 @@ class AuthControllerSecurityTest {
   @Test
   void returnsAuthenticatedUserWhenTokenIsValid() throws Exception {
     when(users.findSessionVersionById("user-123")).thenReturn(java.util.Optional.of(0L));
-    when(userFacade.getCurrentUser(any()))
+    when(userWorkflow.getCurrentUser(any()))
         .thenReturn(
-            new UserDataResponse(
+            new Profile(
+                "user-123",
+                "James",
+                "user@example.com",
+                null,
+                "USD",
                 true,
-                "Current user fetched successfully.",
-                new UserSummaryResponse(
-                    "user-123",
-                    "James",
-                    "user@example.com",
-                    null,
-                    "USD",
-                    true,
-                    0.0,
-                    0.0,
-                    Instant.ofEpochSecond(1_700_000_000L),
-                    Instant.ofEpochSecond(1_700_003_600L))));
+                0.0,
+                0.0,
+                Instant.ofEpochSecond(1_700_000_000L),
+                Instant.ofEpochSecond(1_700_003_600L)));
 
     String validToken =
         createToken(
@@ -147,6 +151,42 @@ class AuthControllerSecurityTest {
         .andExpect(jsonPath("$.data.id").value("user-123"))
         .andExpect(jsonPath("$.data.email").value("user@example.com"))
         .andExpect(jsonPath("$.data.username").value("James"));
+  }
+
+  @Test
+  void handlesARevokedSessionAtThePasswordChangeBoundary() throws Exception {
+    when(users.findSessionVersionById("user-123")).thenReturn(java.util.Optional.of(0L));
+    var actor = new AccountActor("user-123", 0);
+    var change = new PasswordChange("old-password", "new-password", "new-password");
+    doThrow(
+            new AccountRejection(
+                Failure.SESSION_REVOKED, "Session has been revoked. Please sign in again."))
+        .when(userWorkflow)
+        .changePassword(actor, change);
+    String validToken =
+        createToken(
+            "user-123",
+            "user@example.com",
+            Instant.now().minusSeconds(60),
+            Instant.now().plusSeconds(3600));
+
+    mockMvc
+        .perform(
+            patch("/api/users/me/password")
+                .header("Authorization", "Bearer " + validToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "currentPassword": "old-password",
+                      "newPassword": "new-password",
+                      "confirmPassword": "new-password"
+                    }
+                    """))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.message").value("Session has been revoked. Please sign in again."));
+    verify(userWorkflow).changePassword(actor, change);
   }
 
   private String createToken(String userId, String email, Instant issuedAt, Instant expiresAt)

@@ -29,7 +29,8 @@ import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.PlaidItemRepository;
 import com.fintechapp.fintech_api.service.*;
 import com.fintechapp.fintech_api.service.BankingTestWiring;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.UserWebMapper;
+import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -68,7 +69,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
           "client", "secret", "https://sandbox.plaid.com", "", List.of("US"), "en", null);
   @Autowired private PlaidSyncPageBridge plaid;
   @Autowired private BankConnections bankConnections;
-  @Autowired private TransactionalUserFacade users;
+  @Autowired private UserWorkflow users;
   @Autowired private PlaidItemRepository items;
   @Autowired private JdbcPlaidRevocationJobs jobs;
   @Autowired private JdbcPlaidSyncJobs syncJobs;
@@ -110,19 +111,21 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
     syncJobs.requestSync(item.getItemId(), true);
     Instant date = Instant.parse("2026-10-01T00:00:00Z");
     var budget = createBudget(user, "Food", 100, date);
-    var transaction = createTransaction(user, budget, "Retained expense", date, "Food",
-        TransactionType.EXPENSE, 10);
+    var transaction =
+        createTransaction(
+            user, budget, "Retained expense", date, "Food", TransactionType.EXPENSE, 10);
 
-    new TransactionTemplate(manager).executeWithoutResult(status -> {
-      users.deleteAccount(user.getId(), auth);
-      transactionRepository.flush();
-      assertFalse(userRepository.existsById(user.getId()));
-      assertFalse(transactionRepository.existsById(transaction.getId()));
-      assertFalse(budgetRepository.existsById(budget.getId()));
-      assertTrue(syncJobs.statusForItem(item.getItemId()).isEmpty());
-      assertEquals(1, count(item));
-      status.setRollbackOnly();
-    });
+    new TransactionTemplate(manager)
+        .executeWithoutResult(status -> {
+          users.deleteAccount(user.getId(), UserWebMapper.actor(auth));
+          transactionRepository.flush();
+          assertFalse(userRepository.existsById(user.getId()));
+          assertFalse(transactionRepository.existsById(transaction.getId()));
+          assertFalse(budgetRepository.existsById(budget.getId()));
+          assertTrue(syncJobs.statusForItem(item.getItemId()).isEmpty());
+          assertEquals(1, count(item));
+          status.setRollbackOnly();
+        });
 
     assertTrue(userRepository.existsById(user.getId()));
     assertTrue(transactionRepository.existsById(transaction.getId()));
@@ -293,7 +296,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
         () ->
             new TransactionTemplate(manager)
                 .executeWithoutResult(s -> {
-                  if (accountDeletion) users.deleteAccount(user.getId(), auth);
+                  if (accountDeletion) users.deleteAccount(user.getId(), UserWebMapper.actor(auth));
                   else bankConnections.disconnect(auth.userId(), item.getId());
                   throw new IllegalStateException("simulate failure before commit");
                 }));
@@ -401,7 +404,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
               inFlight.fetchAndApplySyncPage(
                   item.getItemId(), "worker", new PlaidSyncPageBridge.SyncAttempt()));
       assertTrue(requested.await(10, TimeUnit.SECONDS));
-      if (accountDeletion) users.deleteAccount(user.getId(), auth);
+      if (accountDeletion) users.deleteAccount(user.getId(), UserWebMapper.actor(auth));
       else bankConnections.disconnect(auth.userId(), item.getId());
       release.countDown();
       assertInstanceOf(
@@ -442,7 +445,8 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
       var registration =
           pool.submit(() -> translate(() -> connection.connect(auth.userId(), publicToken)));
       assertTrue(exchanged.await(10, TimeUnit.SECONDS));
-      var deletion = pool.submit(() -> users.deleteAccount(user.getId(), auth));
+      var deletion =
+          pool.submit(() -> users.deleteAccount(user.getId(), UserWebMapper.actor(auth)));
       deletion.get(5, TimeUnit.SECONDS);
       release.countDown();
       assertInstanceOf(
@@ -548,7 +552,7 @@ class PlaidRevocationIntegrationTest extends BaseIntegrationTest {
 
   @Test
   void registrationAfterAccountDeletionDoesNotIssueRemoteCredential() {
-    users.deleteAccount(user.getId(), auth);
+    users.deleteAccount(user.getId(), UserWebMapper.actor(auth));
     var builder = RestClient.builder().baseUrl(SETTINGS.baseUrl());
     var server = MockRestServiceServer.bindTo(builder).build();
     var connection = connection(builder.build(), syncJobs);

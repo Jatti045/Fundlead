@@ -1,17 +1,20 @@
 package com.fintechapp.fintech_api.categorization.application;
 
-import java.util.List;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.Match;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.PreparedApplication;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.Preview;
 import java.util.Objects;
 
 public final class ApplyHistoricalRule {
-  private final Store store;
+  private final HistoricalRuleFacade rules;
 
-  public ApplyHistoricalRule(Store store) {
-    this.store = store;
+  public ApplyHistoricalRule(HistoricalRuleFacade rules) {
+    this.rules = rules;
   }
 
   public Result execute(String ownerId, String ruleId, String token) {
-    PreparedApplication application = store.prepare(ownerId, ruleId);
+    PreparedApplication application = rules.prepare(ownerId, ruleId);
     Preview preview = application.preview();
     if (!Objects.equals(token, preview.token())) {
       throw new StalePreview();
@@ -28,26 +31,6 @@ public final class ApplyHistoricalRule {
     }
     return new Result(applicationId, changed);
   }
-
-  /** Prepares the operation under the owner's write lock in the caller's transaction. */
-  public interface Store {
-    PreparedApplication prepare(String ownerId, String ruleId);
-  }
-
-  public interface PreparedApplication {
-    Preview preview();
-
-    /** Skips disabled transactions and appends a journal entry only for a changed state. */
-    boolean applyTo(String transactionId);
-
-    String saveJournal();
-
-    void evictAfterCommit();
-  }
-
-  public record Match(String transactionId, String winnerId) {}
-
-  public record Preview(String token, List<Match> matches) {}
 
   public record Result(String applicationId, int changed) {}
 

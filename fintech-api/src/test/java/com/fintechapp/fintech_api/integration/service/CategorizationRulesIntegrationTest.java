@@ -5,7 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.InternalTransferReconciliationService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
-import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade;
+import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule;
+import com.fintechapp.fintech_api.categorization.infrastructure.workflow.HistoricalRuleWorkflow;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
@@ -22,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
   static final Instant DATE = Instant.parse("2026-10-15T12:00:00Z");
-  @Autowired HistoricalRuleFacade historicalApply;
+  @Autowired HistoricalRuleWorkflow historicalApply;
   @Autowired PlaidTransactionIngestService ingest;
   @Autowired CategorizationRuleService rules;
   @Autowired TransactionService edits;
@@ -168,19 +169,20 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     var skipped = rules.preview(auth(u), low.id());
     assertEquals("Food", skipped.matches().get(0).proposedCategory());
     assertEquals(2, skipped.matches().get(0).matchingRules().size());
-    assertEquals(0, historicalApply.apply(auth(u), low.id(), skipped.token()).changed());
+    assertEquals(0, historicalApply.apply(auth(u).userId(), low.id(), skipped.token()).changed());
     var preview = rules.preview(auth(u), high.id());
-    var batch = historicalApply.apply(auth(u), high.id(), preview.token());
+    var batch = historicalApply.apply(auth(u).userId(), high.id(), preview.token());
     assertEquals(1, batch.changed());
     assertEquals("Coffee", fresh(t.getId()).getCategory());
     assertEquals(10, spent(u));
     String staleToken = preview.token();
     assertThrows(
-        ResponseStatusException.class, () -> historicalApply.apply(auth(u), high.id(), staleToken));
+        ApplyHistoricalRule.StalePreview.class,
+        () -> historicalApply.apply(auth(u).userId(), high.id(), staleToken));
     assertEquals(
         0,
         historicalApply
-            .apply(auth(u), high.id(), rules.preview(auth(u), high.id()).token())
+            .apply(auth(u).userId(), high.id(), rules.preview(auth(u), high.id()).token())
             .changed());
     assertEquals(10, spent(u));
     assertEquals(1, rules.undo(auth(u), batch.applicationId()).changed());
@@ -195,7 +197,7 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     preview = rules.preview(auth(u), high.id());
     assertTrue(preview.matches().get(0).protectedOverride());
     assertEquals("User Choice", preview.matches().get(0).proposedCategory());
-    historicalApply.apply(auth(u), high.id(), preview.token());
+    historicalApply.apply(auth(u).userId(), high.id(), preview.token());
     assertEquals("Personal", fresh(t.getId()).getName());
     assertEquals("User Choice", fresh(t.getId()).getCategory());
   }
@@ -206,7 +208,8 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     Transaction t = ingest(u, "one", 10);
     var rule = rule(u, "Coffee", 1);
     var batch =
-        historicalApply.apply(auth(u), rule.id(), rules.preview(auth(u), rule.id()).token());
+        historicalApply.apply(
+            auth(u).userId(), rule.id(), rules.preview(auth(u), rule.id()).token());
     edits.updateTransaction(
         auth(u),
         t.getId(),
@@ -225,7 +228,7 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     rules.reset(auth(u), t.getId(), false);
     var preview = rules.preview(auth(u), rule.id());
     assertEquals("Food", preview.matches().get(0).proposedCategory());
-    assertEquals(0, historicalApply.apply(auth(u), rule.id(), preview.token()).changed());
+    assertEquals(0, historicalApply.apply(auth(u).userId(), rule.id(), preview.token()).changed());
     assertEquals("Food", ingest(u, "one", 20).getCategory());
     assertTrue(fresh(t.getId()).isRulesDisabled());
   }
@@ -356,7 +359,7 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
             null);
     var rule = rules.save(auth(u), null, request);
     assertEquals(1, rules.preview(auth(u), rule.id()).matches().size());
-    historicalApply.apply(auth(u), rule.id(), rules.preview(auth(u), rule.id()).token());
+    historicalApply.apply(auth(u).userId(), rule.id(), rules.preview(auth(u), rule.id()).token());
     assertEquals("Morning coffee", fresh(t.getId()).getName());
     var exact =
         rules.save(
@@ -537,7 +540,8 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     String original = t.getBudget().getId();
     var rule = rule(u, "Coffee", 1);
     var batch =
-        historicalApply.apply(auth(u), rule.id(), rules.preview(auth(u), rule.id()).token());
+        historicalApply.apply(
+            auth(u).userId(), rule.id(), rules.preview(auth(u), rule.id()).token());
     Budget budget = budgetRepository.findById(original).orElseThrow();
     budget.setCategory("Renamed original");
     budgetRepository.saveAndFlush(budget);
@@ -556,7 +560,7 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
     var target = rule(owner, "Coffee", 1);
     var batch =
         historicalApply.apply(
-            auth(owner), target.id(), rules.preview(auth(owner), target.id()).token());
+            auth(owner).userId(), target.id(), rules.preview(auth(owner), target.id()).token());
     assertEquals(2, batch.changed());
 
     if (removeTransaction) {
@@ -605,7 +609,7 @@ class CategorizationRulesIntegrationTest extends BaseIntegrationTest {
             .data()
             .transaction();
     var rule = rule(u, "Other", 1);
-    historicalApply.apply(auth(u), rule.id(), rules.preview(auth(u), rule.id()).token());
+    historicalApply.apply(auth(u).userId(), rule.id(), rules.preview(auth(u), rule.id()).token());
     Transaction t = fresh(item.id());
     assertEquals("Coffee", t.getCategory());
     assertEquals("Starbucks", t.getName());

@@ -116,6 +116,73 @@ class ArchitecturePolicyTest {
                 "@org.springframework.web.bind.annotation.RestController public class"
                     + " DirectDaoEndpoint {"
                     + " architecturefixtures.bad.infrastructure.persistence.Store store; }"),
+            Map.entry("bad.application.ports.ModuleFacade", "public interface ModuleFacade {}"),
+            Map.entry(
+                "bad.infrastructure.web.FacadeEndpoint",
+                "@org.springframework.web.bind.annotation.RestController public class"
+                    + " FacadeEndpoint { architecturefixtures.bad.application.ports.ModuleFacade"
+                    + " facade; }"),
+            Map.entry(
+                "bad.infrastructure.workflow.BypassWorkflow",
+                "public class BypassWorkflow {"
+                    + " architecturefixtures.bad.application.ports.ModuleFacade facade;"
+                    + " architecturefixtures.bad.infrastructure.persistence.Store dao; }"),
+            Map.entry(
+                "bad.application.ImportReview",
+                """
+                public class ImportReview {
+                  public interface Store { boolean lockOwner(String owner); }
+                  public ImportReview(Store store) {}
+                }
+                """),
+            Map.entry(
+                "bad.infrastructure.web.StorageEndpoint",
+                """
+                @org.springframework.web.bind.annotation.RestController
+                public class StorageEndpoint {
+                  public boolean apply(architecturefixtures.bad.application.ImportReview.Store store) {
+                    return store.lockOwner("owner");
+                  }
+                }
+                """),
+            Map.entry(
+                "bad.infrastructure.workflow.StorageWorkflow",
+                """
+                public class StorageWorkflow {
+                  public boolean apply(architecturefixtures.bad.application.ImportReview.Store store) {
+                    return store.lockOwner("owner");
+                  }
+                }
+                """),
+            Map.entry(
+                "bad.infrastructure.workflow.JdbcWorkflow",
+                """
+                public class JdbcWorkflow {
+                  public void run(javax.sql.DataSource database) throws java.sql.SQLException {
+                    try (var connection = database.getConnection()) {
+                      connection.isReadOnly();
+                    }
+                  }
+                }
+                """),
+            Map.entry(
+                "good.application.Review",
+                """
+                public class Review {
+                  public interface Editor { void apply(String selection); }
+                  public void execute(Editor editor) { editor.apply("selection"); }
+                }
+                """),
+            Map.entry(
+                "good.infrastructure.workflow.ExpenseWorkflow",
+                """
+                public class ExpenseWorkflow {
+                  architecturefixtures.good.application.Handler useCase;
+                  public void run(architecturefixtures.good.application.Review review) {
+                    review.execute(selection -> {});
+                  }
+                }
+                """),
             Map.entry(
                 "bad.adapters.persistence.UnboundAdapter",
                 "public class UnboundAdapter {"
@@ -229,6 +296,40 @@ class ArchitecturePolicyTest {
   @Test
   void controllersCannotAccessDaosDirectly() {
     rejects("CONTROLLER_PERSISTENCE", "bad.infrastructure.web.DirectDaoEndpoint");
+  }
+
+  @Test
+  void controllersAndWorkflowsCannotBypassTheUseCase() {
+    rejects("CONTROLLER_INTERNAL_PORT", "bad.infrastructure.web.FacadeEndpoint");
+    var bypass = violations("bad.infrastructure.workflow.BypassWorkflow");
+    for (String dependency : List.of("ModuleFacade", "Store")) {
+      assertTrue(
+          bypass.stream()
+              .anyMatch(violation ->
+                  violation.startsWith("WORKFLOW_INTERNAL_DEPENDENCY")
+                      && violation.contains(dependency)),
+          bypass::toString);
+    }
+    assertTrue(violations("good.infrastructure.workflow.ExpenseWorkflow").isEmpty());
+  }
+
+  @Test
+  void controllersAndWorkflowsCannotCallNestedStoragePorts() {
+    rejects("CONTROLLER_INTERNAL_PORT", "bad.infrastructure.web.StorageEndpoint");
+    rejects("WORKFLOW_INTERNAL_DEPENDENCY", "bad.infrastructure.workflow.StorageWorkflow");
+  }
+
+  @Test
+  void workflowsCannotUseTheStandardJdbcApiDirectly() {
+    var bypass = violations("bad.infrastructure.workflow.JdbcWorkflow");
+    for (String dependency : List.of("javax.sql.DataSource", "java.sql.Connection")) {
+      assertTrue(
+          bypass.stream()
+              .anyMatch(violation ->
+                  violation.startsWith("WORKFLOW_INTERNAL_DEPENDENCY")
+                      && violation.contains(dependency)),
+          bypass::toString);
+    }
   }
 
   @Test

@@ -1,4 +1,4 @@
-package com.fintechapp.fintech_api.ledger.infrastructure;
+package com.fintechapp.fintech_api.ledger.infrastructure.workflow;
 
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
@@ -7,11 +7,11 @@ import com.fintechapp.fintech_api.service.TransactionService;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Runs the review and existing transaction edits under the same database transaction. */
-public class LedgerImportReview {
+public class LedgerImportWorkflow {
   private final ApplyImportReview apply;
   private final TransactionService writes;
 
-  public LedgerImportReview(ApplyImportReview apply, TransactionService writes) {
+  public LedgerImportWorkflow(ApplyImportReview apply, TransactionService writes) {
     this.apply = apply;
     this.writes = writes;
   }

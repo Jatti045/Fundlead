@@ -90,6 +90,13 @@ final class ArchitecturePolicy {
       Location from = location(type);
       boolean legacyModel = in(type.getName(), "model");
       boolean legacyService = in(type.getName(), "service");
+      boolean controller =
+          type.isAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+              || type.isAnnotatedWith("org.springframework.stereotype.Controller");
+      boolean workflow =
+          from != null
+              && (in(type.getName(), from.feature() + ".application.workflow")
+                  || in(type.getName(), from.feature() + ".infrastructure.workflow"));
       for (Dependency edge : type.getDirectDependenciesFromSelf()) {
         JavaClass target = edge.getTargetClass();
         if (target.isArray()) target = target.getBaseComponentType();
@@ -132,20 +139,18 @@ final class ArchitecturePolicy {
         if (bypassesBankingBoundary(type, target)) {
           add(result, "BANKING_ENTRY_POINT", edge.getDescription());
         }
-        boolean controller =
-            type.isAnnotatedWith("org.springframework.web.bind.annotation.RestController")
-                || type.isAnnotatedWith("org.springframework.stereotype.Controller");
-        if (controller
-            && (in(target.getName(), "model")
-                || in(target.getName(), "repository")
-                || target.getPackageName().contains(".infrastructure.persistence")
-                || target.getPackageName().contains(".adapters.persistence")
-                || target.getName().startsWith("org.springframework.jdbc.")
-                || target.getName().equals("jakarta.persistence.EntityManager"))) {
+        if (controller && accessesPersistence(target)) {
           add(
               result,
               from == null ? "LEGACY_CONTROLLER_PERSISTENCE" : "CONTROLLER_PERSISTENCE",
               edge.getDescription());
+        }
+        boolean internalPort = isInternalApplicationPort(target);
+        if (controller && internalPort) {
+          add(result, "CONTROLLER_INTERNAL_PORT", edge.getDescription());
+        }
+        if (workflow && (accessesPersistence(target) || internalPort)) {
+          add(result, "WORKFLOW_INTERNAL_DEPENDENCY", edge.getDescription());
         }
       }
       if (from != null && type.getPackageName().contains(".domain.repositories")) {
@@ -209,6 +214,31 @@ final class ArchitecturePolicy {
     }
     result.addAll(cycles(classes));
     return result;
+  }
+
+  private boolean accessesPersistence(JavaClass target) {
+    return in(target.getName(), "model")
+        || in(target.getName(), "repository")
+        || target.getPackageName().contains(".domain.repositories")
+        || target.getPackageName().contains(".infrastructure.persistence")
+        || target.getPackageName().contains(".adapters.persistence")
+        || target.getName().startsWith("java.sql.")
+        || target.getName().startsWith("javax.sql.")
+        || target.getName().startsWith("org.springframework.jdbc.")
+        || target.getName().equals("jakarta.persistence.EntityManager");
+  }
+
+  private boolean isInternalApplicationPort(JavaClass target) {
+    Location at = location(target);
+    if (!target.isInterface() || at == null || !at.layer().equals("application")) return false;
+    String application = at.feature() + ".application";
+    if (in(target.getName(), application + ".api")) return false;
+    if (in(target.getName(), application + ".ports")) return true;
+
+    // A use case's injected collaborator is a port even when declared with the use case.
+    return target.getEnclosingClass().stream()
+        .flatMap(useCase -> useCase.getConstructors().stream())
+        .anyMatch(constructor -> constructor.getRawParameterTypes().contains(target));
   }
 
   private boolean bypassesBankingBoundary(JavaClass type, JavaClass target) {

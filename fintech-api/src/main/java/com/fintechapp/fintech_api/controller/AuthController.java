@@ -5,7 +5,8 @@ import com.fintechapp.fintech_api.dto.common.ApiMessageResponse;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
 import com.fintechapp.fintech_api.security.RecoveryClientSource;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.UserWebMapper;
+import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -22,15 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
   private final AuthService authService;
-  private final TransactionalUserFacade userFacade;
+  private final UserWorkflow userWorkflow;
   private final RecoveryClientSource clientSource;
 
   public AuthController(
-      AuthService authService,
-      TransactionalUserFacade userFacade,
-      RecoveryClientSource clientSource) {
+      AuthService authService, UserWorkflow userWorkflow, RecoveryClientSource clientSource) {
     this.authService = authService;
-    this.userFacade = userFacade;
+    this.userWorkflow = userWorkflow;
     this.clientSource = clientSource;
   }
 
@@ -65,6 +64,10 @@ public class AuthController {
   @GetMapping("/me")
   public UserDataResponse getCurrentUser(
       @AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
-    return userFacade.getCurrentUser(authenticatedUser);
+    var profile =
+        UserWebMapper.execute(
+            () -> userWorkflow.getCurrentUser(UserWebMapper.actor(authenticatedUser)));
+    return new UserDataResponse(
+        true, "Current user fetched successfully.", UserWebMapper.toResponse(profile));
   }
 }

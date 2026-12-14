@@ -3,7 +3,7 @@ package com.fintechapp.fintech_api.ledger.infrastructure.configuration;
 import com.fintechapp.fintech_api.ledger.adapters.query.LedgerTools;
 import com.fintechapp.fintech_api.ledger.adapters.query.TransactionLedgerReader;
 import com.fintechapp.fintech_api.ledger.application.ApplyImportReview;
-import com.fintechapp.fintech_api.ledger.infrastructure.LedgerImportReview;
+import com.fintechapp.fintech_api.ledger.infrastructure.workflow.LedgerImportWorkflow;
 import com.fintechapp.fintech_api.repository.TransactionRepository;
 import com.fintechapp.fintech_api.service.TransactionService;
 import org.springframework.context.annotation.Bean;
@@ -24,7 +24,7 @@ public class LedgerQueryConfiguration {
   }
 
   @Bean
-  LedgerImportReview ledgerImportReview(LedgerTools tools, TransactionService writes) {
-    return new LedgerImportReview(new ApplyImportReview(tools), writes);
+  LedgerImportWorkflow ledgerImportReview(LedgerTools tools, TransactionService writes) {
+    return new LedgerImportWorkflow(new ApplyImportReview(tools), writes);
   }
 }
