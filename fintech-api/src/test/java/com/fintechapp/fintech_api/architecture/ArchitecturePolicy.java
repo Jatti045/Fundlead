@@ -145,8 +145,7 @@ final class ArchitecturePolicy {
               from == null ? "LEGACY_CONTROLLER_PERSISTENCE" : "CONTROLLER_PERSISTENCE",
               edge.getDescription());
         }
-        boolean internalPort =
-            target.isInterface() && target.getPackageName().contains(".application.ports");
+        boolean internalPort = isInternalApplicationPort(target);
         if (controller && internalPort) {
           add(result, "CONTROLLER_INTERNAL_PORT", edge.getDescription());
         }
@@ -223,8 +222,23 @@ final class ArchitecturePolicy {
         || target.getPackageName().contains(".domain.repositories")
         || target.getPackageName().contains(".infrastructure.persistence")
         || target.getPackageName().contains(".adapters.persistence")
+        || target.getName().startsWith("java.sql.")
+        || target.getName().startsWith("javax.sql.")
         || target.getName().startsWith("org.springframework.jdbc.")
         || target.getName().equals("jakarta.persistence.EntityManager");
+  }
+
+  private boolean isInternalApplicationPort(JavaClass target) {
+    Location at = location(target);
+    if (!target.isInterface() || at == null || !at.layer().equals("application")) return false;
+    String application = at.feature() + ".application";
+    if (in(target.getName(), application + ".api")) return false;
+    if (in(target.getName(), application + ".ports")) return true;
+
+    // A use case's injected collaborator is a port even when declared with the use case.
+    return target.getEnclosingClass().stream()
+        .flatMap(useCase -> useCase.getConstructors().stream())
+        .anyMatch(constructor -> constructor.getRawParameterTypes().contains(target));
   }
 
   private boolean bypassesBankingBoundary(JavaClass type, JavaClass target) {

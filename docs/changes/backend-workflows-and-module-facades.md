@@ -37,4 +37,13 @@ The public HTTP endpoints require no client rollout or schema change. Rollback i
 
 ## Independent review and disposition
 
-Pending.
+The independent review of `34c2797` against `7a9aab5` found two AC-3 gaps:
+
+- PR87-01 (medium, merge blocker). The architecture policy accepted a controller and a workflow calling the constructor-injected ledger storage port nested in `ApplyImportReview`. It also accepted a workflow using JDBC through `DataSource`. Close these gaps and retain support for workflows that supply a use case's execution callback.
+- PR87-02 (low). The existing component naming guide still calls the removed operation wrappers facades. Align it with the new role definitions.
+
+The reviewer verified 46 focused Java 17 tests, formatting, whitespace, secret scanning and change-record validation. [Engineering verification](https://github.com/Jatti045/fintech-platform/actions/runs/49200490221) passed all four jobs for that candidate, including PostgreSQL and Redis integration verification. The user authorized remediation on PR #87 and integration after fresh verification and review. Review of the follow-up revision is pending.
+
+The reviewer-authored follow-up recognizes standard JDBC types and constructor-injected interfaces nested in the owning use case. It uses the use case's constructor to distinguish a storage dependency from an execution callback. The component naming guide now uses the workflow and module facade roles. The legacy architecture baseline was unchanged.
+
+Both new regression tests failed against the previous policy. With the fix, all 48 focused Java 17 tests passed, including the positive execution-callback case, both architecture suites, the account use cases, the revoked-session HTTP contract and historical apply. The change-record validator, Java formatter and whitespace check passed.

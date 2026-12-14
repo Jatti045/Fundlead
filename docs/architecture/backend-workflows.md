@@ -14,7 +14,7 @@ The course's use case realization example has one use case calling the User, Auc
 
 Use the existing Spring composition roots to inject implementations. Transaction boundaries follow the consistency contract. Preserve owner locking, retry and rollback behavior, after-commit work, and provider call boundaries. A facade can hide the persistence work behind a capability such as credential rotation. A workflow can wrap multiple use cases in a shared transaction, as ledger review does when applying transaction changes. Repository queries and pure domain calculations keep their existing roles.
 
-ArchUnit rejects controllers that depend directly on persistence or internal application ports and rejects the same dependencies in workflow packages. Application purity, feature API visibility and component-cycle rules still apply. The gates protect structural access. Verify semantics with use case and integration tests.
+ArchUnit rejects direct controller and workflow dependencies on repository packages, persistence adapters and JDBC types. It also rejects dependencies on interfaces in `application.ports` and interfaces nested in a use case and injected into its constructor. A workflow can still supply a callback accepted by a use case's execution method, as ledger review does. Application purity, feature API visibility and component-cycle rules still apply. Verify transaction and ownership behavior with use case and integration tests.
 
 ## Backend review
 
