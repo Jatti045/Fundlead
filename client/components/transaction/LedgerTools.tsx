@@ -31,6 +31,8 @@ export default function LedgerTools({month, year, budgets, mode, close}: Props) 
   const [target, setTarget] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(mode === "review");
+  const [reviewAttempt, setReviewAttempt] = useState(0);
+  const [reviewLoadFailed, setReviewLoadFailed] = useState(false);
   const alive = useRef(true);
   const [generation] = useState(sessionGeneration);
   const pending = useRef(false);
@@ -48,11 +50,18 @@ export default function LedgerTools({month, year, budgets, mode, close}: Props) 
         setRows(data);
         if (!data.length) setMessage("No eligible imports for this month.");
       }).catch(() => {
-        if (!controller.signal.aborted) setMessage("Could not load imports. Close and reopen to retry.");
+        if (!controller.signal.aborted) setReviewLoadFailed(true);
       }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     }
     return () => { alive.current = false; controller.abort(); };
-  }, [mode, first, generation]);
+  }, [mode, first, generation, reviewAttempt]);
+
+  const retryReview = () => {
+    if (!active() || busy) return;
+    setReviewLoadFailed(false);
+    setBusy(true);
+    setReviewAttempt(reviewAttempt + 1);
+  };
 
   const submit = async () => {
     if (!active() || pending.current || busy) return;
@@ -114,6 +123,26 @@ export default function LedgerTools({month, year, budgets, mode, close}: Props) 
               r.name + " · " + (r.budget ?? "No budget") + " → " + budget.category + " · " + formatCurrency(r.amount, r.currency)).join("\n")}</Text>}
         </>}
       </>}
+      {reviewLoadFailed && (
+        <View>
+          <Text accessibilityRole="alert" style={body}>
+            Could not load imports.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading imports"
+            disabled={busy}
+            onPress={retryReview}
+            style={{
+              minHeight: BRAND.touchTarget,
+              justifyContent: "center",
+              alignSelf: "flex-start",
+            }}
+          >
+            <Text style={[TYPE.label, { color: THEME.primary }]}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {!!message && <Text accessibilityRole="alert" style={body}>{message}</Text>}
       {(mode === "export" || (!!budget && selected.length > 0)) &&
         <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={submit} style={{paddingVertical: 16}}>
