@@ -24,6 +24,9 @@ import budgetApi from "@/api/budget";
 import financialSummaryApi from "@/api/financialSummary";
 import TransactionScreen from "@/app/(tabs)/transaction";
 import TransactionHeader from "@/components/transaction/TransactionHeader";
+import FundleafSheet from "@/components/sheets/FundleafSheet";
+import apiClient from "@/config/apiClient";
+import { sessionGeneration } from "@/utils/session";
 import userReducer from "@/store/slices/userSlice";
 import calendarReducer, { setMonthYear } from "@/store/slices/calendarSlice";
 import plaidReducer from "@/store/slices/plaidSlice";
@@ -253,6 +256,122 @@ beforeEach(async () => {
   textMock.mockClear();
   textInputMock.mockClear();
   touchableOpacityMock.mockClear();
+});
+
+describe("Transactions → Review imports", () => {
+  const importedExpense = {
+    id: "import-1",
+    revision: "revision-1",
+    date: "2026-02-12",
+    name: "Synthetic market purchase",
+    category: "Other",
+    amount: 18,
+    currency: "USD",
+    budget: null,
+    budgetId: null,
+  };
+  let tree: renderer.ReactTestRenderer;
+
+  const reviewSheet = () =>
+    tree.root.findAllByType(FundleafSheet).find(
+      (sheet) => sheet.props.title === "Review imports",
+    )!;
+  const actions = () => reviewSheet().findAllByType(TouchableOpacity);
+  const retry = () => actions().find(
+    (button) => button.props.accessibilityLabel === "Retry loading imports",
+  );
+  const actionWithText = (
+    buttons: renderer.ReactTestInstance[],
+    label: string,
+  ) => buttons.find((button) => button.findAllByType(Text).some(
+    (text) => text.props.children === label,
+  ))!;
+  const checkboxFor = (label: string) => actions().find((button) =>
+    button.props.accessibilityRole === "checkbox" &&
+    button.findAllByType(Text).some((text) =>
+      React.Children.toArray(text.props.children).join("").includes(label),
+    ),
+  )!;
+  const shows = (label: string) => reviewSheet().findAllByType(Text).some(
+    (text) => String(text.props.children).includes(label),
+  );
+  const press = async (button: renderer.ReactTestInstance) => {
+    await renderer.act(async () => { button.props.onPress(); });
+  };
+  const openReview = async () => {
+    ({ tree } = await setup());
+    await press(actionWithText(tree.root.findAllByType(TouchableOpacity), "Review imports"));
+  };
+
+  afterEach(async () => {
+    await renderer.act(async () => { tree?.unmount(); });
+    jest.restoreAllMocks();
+  });
+
+  it("retries failed reads in the same sheet and shows selectable imports", async () => {
+    const get = jest.spyOn(apiClient, "get")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"));
+    const post = jest.spyOn(apiClient, "post").mockRejectedValue(new Error("unexpected write"));
+    await openReview();
+    const sheet = reviewSheet();
+    expect(shows("Could not load imports.")).toBe(true);
+    expect(shows("No eligible imports")).toBe(false);
+    expect(retry()?.props.accessibilityRole).toBe("button");
+
+    await press(retry()!);
+    expect(shows("Could not load imports.")).toBe(true);
+    const recovered = gatedResponse({ data: [importedExpense] });
+    get.mockReturnValueOnce(recovered.promise);
+    await press(retry()!);
+    expect(shows("Working…")).toBe(true);
+    expect(retry()).toBeUndefined();
+    expect(shows("Could not load imports.")).toBe(false);
+    expect(get).toHaveBeenCalledTimes(3);
+    for (const [url, config] of get.mock.calls) {
+      expect(url).toBe("/transactions/review");
+      expect(config).toMatchObject({
+        params: { month: "2026-02-01" },
+        expectedSessionGeneration: sessionGeneration(),
+        signal: expect.any(AbortSignal),
+      });
+    }
+
+    await renderer.act(async () => { recovered.resolve({ data: [importedExpense] }); });
+    expect(reviewSheet()).toBe(sheet);
+    const checkbox = checkboxFor(importedExpense.name);
+    await press(checkbox);
+    expect(checkbox.props.accessibilityState.checked).toBe(true);
+    expect(shows("Working…")).toBe(false);
+    expect(retry()).toBeUndefined();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("shows the normal empty state when a retry returns no imports", async () => {
+    jest.spyOn(apiClient, "get")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ data: [] });
+    await openReview();
+    await press(retry()!);
+    expect(shows("No eligible imports for this month.")).toBe(true);
+    expect(retry()).toBeUndefined();
+  });
+
+  it("keeps the reopen instruction for an unconfirmed categorization write", async () => {
+    mockedBudgetFetch.mockResolvedValue({
+      success: true, data: [{ id: "budget-1", category: "Groceries", limit: 50 }],
+    });
+    const get = jest.spyOn(apiClient, "get").mockResolvedValueOnce({ data: [importedExpense] });
+    const post = jest.spyOn(apiClient, "post").mockRejectedValueOnce(new Error("offline"));
+    await openReview();
+    await press(checkboxFor(importedExpense.name));
+    await press(checkboxFor("Groceries"));
+    await press(actionWithText(actions(), "Apply selected changes"));
+    expect(shows("Could not confirm changes. Close and reopen")).toBe(true);
+    expect(retry()).toBeUndefined();
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("TransactionScreen", () => {
