@@ -4,7 +4,9 @@ import com.fintechapp.fintech_api.profilepicture.application.api.ProfileImageSto
 import com.fintechapp.fintech_api.security.JwtService;
 import com.fintechapp.fintech_api.service.FinancialCacheInvalidator;
 import com.fintechapp.fintech_api.useraccount.application.AccountAuthentication;
+import com.fintechapp.fintech_api.useraccount.application.ChangePassword;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService;
+import com.fintechapp.fintech_api.useraccount.application.ports.AccountCredentialsFacade;
 import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.AuthenticationAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
@@ -21,12 +23,16 @@ public class UserAccountConfiguration {
   UserApplicationService userApplicationService(
       UserAccounts accounts,
       AccountDeletion deletion,
-      UserPasswordHashes passwords,
       ProfileImageStorage images,
       UserProfileImages profiles,
       UserFinancialViews financialViews) {
-    return new UserApplicationService(
-        accounts, deletion, passwords, images, profiles, financialViews);
+    return new UserApplicationService(accounts, deletion, images, profiles, financialViews);
+  }
+
+  @Bean
+  ChangePassword changePassword(
+      AccountCredentialsFacade credentials, UserPasswordHashes passwords) {
+    return new ChangePassword(credentials, passwords);
   }
 
   @Bean

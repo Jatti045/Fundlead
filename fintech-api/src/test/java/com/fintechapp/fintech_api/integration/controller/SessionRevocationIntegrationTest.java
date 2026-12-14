@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.fintechapp.fintech_api.dto.user.ChangePasswordRequest;
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.*;
 import com.fintechapp.fintech_api.security.*;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.useraccount.application.AccountRejection;
+import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
+import com.fintechapp.fintech_api.useraccount.application.ChangePassword.PasswordChange;
 import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.TransactionalUserFacade;
+import com.fintechapp.fintech_api.useraccount.infrastructure.web.UserWebMapper;
+import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -30,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SessionRevocationIntegrationTest extends BaseIntegrationTest {
   @Autowired JwtService jwt;
   @Autowired JdbcTemplate jdbc;
-  @Autowired TransactionalUserFacade users;
+  @Autowired UserWorkflow users;
   @Autowired AuthService auth;
   @Autowired PlatformTransactionManager manager;
 
@@ -247,9 +250,8 @@ class SessionRevocationIntegrationTest extends BaseIntegrationTest {
             new TransactionTemplate(manager)
                 .execute(status -> {
                   users.changePassword(
-                      jwt.authenticate(old),
-                      new ChangePasswordRequest(
-                          "Password123!", "NewPassword123!", "NewPassword123!"));
+                      UserWebMapper.actor(jwt.authenticate(old)),
+                      new PasswordChange("Password123!", "NewPassword123!", "NewPassword123!"));
                   throw new IllegalStateException("Simulated transaction failure");
                 }));
     current(old, 200);
@@ -269,13 +271,13 @@ class SessionRevocationIntegrationTest extends BaseIntegrationTest {
     change(old, "Password123!", "NewPassword123!").andExpect(status().isOk());
     var error =
         assertThrows(
-            TokenAuthenticationException.class,
+            AccountRejection.class,
             () ->
                 users.changePassword(
-                    admitted,
-                    new ChangePasswordRequest(
+                    UserWebMapper.actor(admitted),
+                    new PasswordChange(
                         "NewPassword123!", "AnotherPassword123!", "AnotherPassword123!")));
-    assertEquals(401, error.getStatus().value());
+    assertEquals(Failure.SESSION_REVOKED, error.failure());
     assertEquals(1, userRepository.findSessionVersionById(actor.getId()).orElseThrow());
   }
 
@@ -291,9 +293,8 @@ class SessionRevocationIntegrationTest extends BaseIntegrationTest {
               new TransactionTemplate(manager)
                   .execute(status -> {
                     users.changePassword(
-                        jwt.authenticate(old),
-                        new ChangePasswordRequest(
-                            "Password123!", "NewPassword123!", "NewPassword123!"));
+                        UserWebMapper.actor(jwt.authenticate(old)),
+                        new PasswordChange("Password123!", "NewPassword123!", "NewPassword123!"));
                     locked.countDown();
                     try {
                       assertTrue(release.await(10, TimeUnit.SECONDS));

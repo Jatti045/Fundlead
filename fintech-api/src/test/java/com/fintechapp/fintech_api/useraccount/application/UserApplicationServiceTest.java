@@ -12,14 +12,10 @@ import static org.mockito.Mockito.when;
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfileImageStorage;
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfileImageStorage.UploadedImage;
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureUpload;
-import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Actor;
-import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Failure;
-import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.PasswordChange;
-import com.fintechapp.fintech_api.useraccount.application.UserApplicationService.Rejected;
+import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
 import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserFinancialViews;
-import com.fintechapp.fintech_api.useraccount.application.ports.UserPasswordHashes;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserProfileImages;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -27,17 +23,17 @@ import org.junit.jupiter.api.Test;
 class UserApplicationServiceTest {
   private final AccountDeletion deletion = mock(AccountDeletion.class);
   private final UserAccounts accounts = mock(UserAccounts.class);
-  private final UserPasswordHashes passwords = mock(UserPasswordHashes.class);
   private final ProfileImageStorage storage = mock(ProfileImageStorage.class);
   private final UserProfileImages profiles = mock(UserProfileImages.class);
   private final UserFinancialViews views = mock(UserFinancialViews.class);
   private final UserApplicationService operations =
-      new UserApplicationService(accounts, deletion, passwords, storage, profiles, views);
-  private final Actor owner = new Actor("owner", 1);
+      new UserApplicationService(accounts, deletion, storage, profiles, views);
+  private final AccountActor owner = new AccountActor("owner", 1);
 
   @Test
   void accountDeletionChecksOwnershipBeforeCallingThePort() {
-    var rejected = assertThrows(Rejected.class, () -> operations.deleteAccount("other", owner));
+    var rejected =
+        assertThrows(AccountRejection.class, () -> operations.deleteAccount("other", owner));
 
     assertEquals(Failure.FORBIDDEN, rejected.failure());
     verifyNoInteractions(deletion, accounts, views);
@@ -75,20 +71,6 @@ class UserApplicationServiceTest {
     order.verify(account).removeOwnedData();
     order.verifyNoMoreInteractions();
     verifyNoInteractions(views);
-  }
-
-  @Test
-  void staleSessionCannotReachPasswordVerification() {
-    when(accounts.lockCredentials("owner"))
-        .thenReturn(Optional.of(new UserAccounts.Credentials(2, "stored-hash")));
-
-    var rejected =
-        assertThrows(
-            Rejected.class,
-            () -> operations.changePassword(owner, new PasswordChange("old", "new", "new")));
-
-    assertEquals(Failure.SESSION_REVOKED, rejected.failure());
-    verifyNoInteractions(passwords);
   }
 
   @Test

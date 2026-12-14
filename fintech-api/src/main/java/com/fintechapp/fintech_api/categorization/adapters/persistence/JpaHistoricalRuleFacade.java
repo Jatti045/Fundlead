@@ -1,7 +1,6 @@
-package com.fintechapp.fintech_api.categorization.infrastructure;
+package com.fintechapp.fintech_api.categorization.adapters.persistence;
 
-import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule;
-import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade;
 import com.fintechapp.fintech_api.model.CategorizationRule;
 import com.fintechapp.fintech_api.model.RuleApplication;
 import com.fintechapp.fintech_api.repository.RuleApplicationRepository;
@@ -15,23 +14,21 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-@Service
-public class HistoricalRuleFacade {
+@Component
+public class JpaHistoricalRuleFacade implements HistoricalRuleFacade {
   private final CategorizationRuleService rules;
   private final TransactionClassificationService classification;
   private final TransactionRepository transactions;
   private final RuleApplicationRepository applications;
   private final FinancialCacheInvalidator cache;
   private final ObjectMapper mapper;
-  private final ApplyHistoricalRule apply;
 
-  public HistoricalRuleFacade(
+  public JpaHistoricalRuleFacade(
       CategorizationRuleService rules,
       TransactionClassificationService classification,
       TransactionRepository transactions,
@@ -44,27 +41,18 @@ public class HistoricalRuleFacade {
     this.applications = applications;
     this.cache = cache;
     this.mapper = mapper;
-    this.apply = new ApplyHistoricalRule(this::prepare);
   }
 
-  @Transactional
-  public ApplyHistoricalRule.Result apply(AuthenticatedUser auth, String ruleId, String token) {
-    try {
-      return apply.execute(rules.userId(auth), ruleId, token);
-    } catch (ApplyHistoricalRule.StalePreview stale) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "History or rules changed. Preview again before applying");
-    }
-  }
-
-  private ApplyHistoricalRule.PreparedApplication prepare(String ownerId, String ruleId) {
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public PreparedApplication prepare(String ownerId, String ruleId) {
     classification.lock(ownerId);
     var rule = rules.owned(ownerId, ruleId);
     var preview = rules.computePreview(ownerId, rule);
     return new Journal(ownerId, rule, preview);
   }
 
-  private final class Journal implements ApplyHistoricalRule.PreparedApplication {
+  private final class Journal implements PreparedApplication {
     private final String ownerId;
     private final CategorizationRule rule;
     private final CategorizationRuleService.Preview preview;
@@ -78,11 +66,11 @@ public class HistoricalRuleFacade {
     }
 
     @Override
-    public ApplyHistoricalRule.Preview preview() {
-      return new ApplyHistoricalRule.Preview(
+    public Preview preview() {
+      return new Preview(
           preview.token(),
           preview.matches().stream()
-              .map(match -> new ApplyHistoricalRule.Match(match.id(), match.winnerId()))
+              .map(match -> new Match(match.id(), match.winnerId()))
               .toList());
     }
 

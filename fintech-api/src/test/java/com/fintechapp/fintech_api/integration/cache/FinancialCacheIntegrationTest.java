@@ -68,20 +68,34 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     var cache = cacheManager.getCache(CacheConfig.FINANCIAL_SUMMARY_CACHE);
     String key = owner.getId() + ":" + currentYear() + ":" + currentMonthIndex();
     String path = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::" + key;
-    var before = new com.fintechapp.fintech_api.dto.financialSummary.FinancialSummaryResponse
-        .FinancialSummaryData(0, 0, 0, 0, 0, 0, 0);
-    var after = new com.fintechapp.fintech_api.dto.financialSummary.FinancialSummaryResponse
-        .FinancialSummaryData(0, 500, 500, 0, 0, 500, 0);
+    var before =
+        new com.fintechapp
+            .fintech_api
+            .dto
+            .financialSummary
+            .FinancialSummaryResponse
+            .FinancialSummaryData(0, 0, 0, 0, 0, 0, 0);
+    var after =
+        new com.fintechapp
+            .fintech_api
+            .dto
+            .financialSummary
+            .FinancialSummaryResponse
+            .FinancialSummaryData(0, 500, 500, 0, 0, 500, 0);
     // Drive the same get(key, loader) contract used by sync=true with a deterministic interleaving.
-    Assertions.assertEquals(before, cache.get(key, () -> {
-      transactionTemplate.executeWithoutResult(status -> {
-        createMonthlyIncome(owner, monthStart(utcToday), 500.0);
-        invalidator.evictFinancialSummaryRegion(owner.getId());
-      });
-      Assertions.assertFalse(redisTemplate.hasKey(path));
-      Assertions.assertEquals(after, cache.get(key, () -> after));
-      return before;
-    }));
+    Assertions.assertEquals(
+        before,
+        cache.get(
+            key,
+            () -> {
+              transactionTemplate.executeWithoutResult(status -> {
+                createMonthlyIncome(owner, monthStart(utcToday), 500.0);
+                invalidator.evictFinancialSummaryRegion(owner.getId());
+              });
+              Assertions.assertFalse(redisTemplate.hasKey(path));
+              Assertions.assertEquals(after, cache.get(key, () -> after));
+              return before;
+            }));
     Assertions.assertEquals(after, cache.get(key, () -> before));
   }
 
@@ -122,15 +136,24 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(strings = {"null", "", "{\"@class\":\"synthetic.IncompatibleType\"}"})
-  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced(String incompatible) throws Exception {
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"null", "", "{\"@class\":\"synthetic.IncompatibleType\"}"})
+  void incompatibleSummaryPayloadFallsBackToPostgresAndIsReplaced(String incompatible)
+      throws Exception {
     String label = "cache-type-" + incompatible.length();
     User user = createUser(label + "@example.com", "Password123!", label);
-    String key = CacheConfig.FINANCIAL_SUMMARY_CACHE + "::"
-        + user.getId() + ":" + currentYear() + ":" + currentMonthIndex();
+    String key =
+        CacheConfig.FINANCIAL_SUMMARY_CACHE
+            + "::"
+            + user.getId()
+            + ":"
+            + currentYear()
+            + ":"
+            + currentMonthIndex();
     redisTemplate.opsForValue().set(key, incompatible);
     try {
-      mockMvc.perform(
+      mockMvc
+          .perform(
               get("/api/financial-summary")
                   .header(authHeaderName(), authHeader(user))
                   .param("month", String.valueOf(currentMonthIndex()))
@@ -138,7 +161,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.data.totalAmount").value(0.0));
       verify(reports, times(1))
-          .report(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+          .report(
+              any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
       String cached = redisTemplate.opsForValue().get(key);
       Assertions.assertNotNull(cached);
       Assertions.assertFalse(cached.contains("@class"));
@@ -618,8 +642,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     String key = RECURRING_KEY_PREFIX + user.getId();
     String cached = redisTemplate.opsForValue().get(key);
     Assertions.assertNotNull(cached);
-    var cachedPayments = new tools.jackson.databind.ObjectMapper().readTree(cached)
-        .path("recurringPayments");
+    var cachedPayments =
+        new tools.jackson.databind.ObjectMapper().readTree(cached).path("recurringPayments");
     Assertions.assertTrue(cachedPayments.isArray());
     Assertions.assertEquals(1, cachedPayments.size());
     Assertions.assertFalse(cached.contains("@class"));
@@ -837,7 +861,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
   private com.fintechapp.fintech_api.service.CategorizationRuleService categorizationRules;
 
   @Autowired
-  private com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade
+  private com.fintechapp.fintech_api.categorization.infrastructure.workflow.HistoricalRuleWorkflow
       historicalApply;
 
   @Test
@@ -882,7 +906,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     }
     String token = categorizationRules.preview(actor, rule.id()).token();
     transactionTemplate.executeWithoutResult(status -> {
-      Assertions.assertEquals(1, historicalApply.apply(actor, rule.id(), token).changed());
+      Assertions.assertEquals(1, historicalApply.apply(actor.userId(), rule.id(), token).changed());
       Assertions.assertTrue(redisTemplate.hasKey(summary));
       Assertions.assertTrue(redisTemplate.hasKey(recurring));
       status.setRollbackOnly();
@@ -894,7 +918,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     Assertions.assertTrue(redisTemplate.hasKey(summary));
     Assertions.assertTrue(redisTemplate.hasKey(recurring));
 
-    Assertions.assertEquals(1, historicalApply.apply(actor, rule.id(), token).changed());
+    Assertions.assertEquals(1, historicalApply.apply(actor.userId(), rule.id(), token).changed());
     Assertions.assertEquals(
         "Coffee", transactionRepository.findById(tx.getId()).orElseThrow().getCategory());
     var budget = budgetRepository.findByUser_IdOrderByDateDesc(user.getId()).get(0);
@@ -917,7 +941,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             owner.getId(), owner.getEmail(), 0);
     var first = categorizationRules.save(actor, null, historyRequest("Coffee", null));
     String current = categorizationRules.preview(actor, first.id()).token();
-    Assertions.assertEquals(1, historicalApply.apply(actor, first.id(), current).changed());
+    Assertions.assertEquals(
+        1, historicalApply.apply(actor.userId(), first.id(), current).changed());
 
     String summary =
         CacheConfig.FINANCIAL_SUMMARY_CACHE
@@ -933,7 +958,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     ownerKeys.forEach(key -> redisTemplate.opsForValue().set(key, "before no-op"));
     redisTemplate.opsForValue().set(otherRecurring, "other");
     String empty = categorizationRules.preview(actor, first.id()).token();
-    Assertions.assertEquals(0, historicalApply.apply(actor, first.id(), empty).changed());
+    Assertions.assertEquals(0, historicalApply.apply(actor.userId(), first.id(), empty).changed());
     ownerKeys.forEach(
         key -> Assertions.assertEquals("before no-op", redisTemplate.opsForValue().get(key)));
 
@@ -949,7 +974,7 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
             "ALL".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
       }
     }
-    var batch = historicalApply.apply(actor, second.id(), changed);
+    var batch = historicalApply.apply(actor.userId(), second.id(), changed);
     Assertions.assertEquals(1, batch.changed());
     Assertions.assertEquals(
         "Travel", transactionRepository.findById(row.getId()).orElseThrow().getCategory());
@@ -966,7 +991,8 @@ class FinancialCacheIntegrationTest extends BaseIntegrationTest {
     Assertions.assertEquals(
         1,
         historicalApply
-            .apply(actor, third.id(), categorizationRules.preview(actor, third.id()).token())
+            .apply(
+                actor.userId(), third.id(), categorizationRules.preview(actor, third.id()).token())
             .changed());
     ownerKeys.forEach(key -> Assertions.assertFalse(redisTemplate.hasKey(key)));
     Assertions.assertEquals("other", redisTemplate.opsForValue().get(otherRecurring));

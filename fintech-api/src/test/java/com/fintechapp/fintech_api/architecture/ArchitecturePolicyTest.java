@@ -116,6 +116,21 @@ class ArchitecturePolicyTest {
                 "@org.springframework.web.bind.annotation.RestController public class"
                     + " DirectDaoEndpoint {"
                     + " architecturefixtures.bad.infrastructure.persistence.Store store; }"),
+            Map.entry("bad.application.ports.ModuleFacade", "public interface ModuleFacade {}"),
+            Map.entry(
+                "bad.infrastructure.web.FacadeEndpoint",
+                "@org.springframework.web.bind.annotation.RestController public class"
+                    + " FacadeEndpoint { architecturefixtures.bad.application.ports.ModuleFacade"
+                    + " facade; }"),
+            Map.entry(
+                "bad.infrastructure.workflow.BypassWorkflow",
+                "public class BypassWorkflow {"
+                    + " architecturefixtures.bad.application.ports.ModuleFacade facade;"
+                    + " architecturefixtures.bad.infrastructure.persistence.Store dao; }"),
+            Map.entry(
+                "good.infrastructure.workflow.ExpenseWorkflow",
+                "public class ExpenseWorkflow { architecturefixtures.good.application.Handler"
+                    + " useCase; }"),
             Map.entry(
                 "bad.adapters.persistence.UnboundAdapter",
                 "public class UnboundAdapter {"
@@ -229,6 +244,21 @@ class ArchitecturePolicyTest {
   @Test
   void controllersCannotAccessDaosDirectly() {
     rejects("CONTROLLER_PERSISTENCE", "bad.infrastructure.web.DirectDaoEndpoint");
+  }
+
+  @Test
+  void controllersAndWorkflowsCannotBypassTheUseCase() {
+    rejects("CONTROLLER_INTERNAL_PORT", "bad.infrastructure.web.FacadeEndpoint");
+    var bypass = violations("bad.infrastructure.workflow.BypassWorkflow");
+    for (String dependency : List.of("ModuleFacade", "Store")) {
+      assertTrue(
+          bypass.stream()
+              .anyMatch(violation ->
+                  violation.startsWith("WORKFLOW_INTERNAL_DEPENDENCY")
+                      && violation.contains(dependency)),
+          bypass::toString);
+    }
+    assertTrue(violations("good.infrastructure.workflow.ExpenseWorkflow").isEmpty());
   }
 
   @Test

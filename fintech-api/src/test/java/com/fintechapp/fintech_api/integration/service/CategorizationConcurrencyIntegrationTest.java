@@ -4,7 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService;
 import com.fintechapp.fintech_api.banking.infrastructure.ledger.PlaidTransactionIngestService.PlaidTransaction;
-import com.fintechapp.fintech_api.categorization.infrastructure.HistoricalRuleFacade;
+import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule;
+import com.fintechapp.fintech_api.categorization.infrastructure.workflow.HistoricalRuleWorkflow;
 import com.fintechapp.fintech_api.dto.auth.AuthenticatedUser;
 import com.fintechapp.fintech_api.dto.rules.RuleRequest;
 import com.fintechapp.fintech_api.dto.transaction.UpdateTransactionRequest;
@@ -23,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CategorizationConcurrencyIntegrationTest extends BaseIntegrationTest {
-  @Autowired HistoricalRuleFacade historicalApply;
+  @Autowired HistoricalRuleWorkflow historicalApply;
   @Autowired PlaidTransactionIngestService ingest;
   @Autowired CategorizationRuleService rules;
   @Autowired TransactionService edits;
@@ -78,8 +79,8 @@ class CategorizationConcurrencyIntegrationTest extends BaseIntegrationTest {
             var task =
                 worker.submit(() ->
                     assertThrows(
-                        org.springframework.web.server.ResponseStatusException.class,
-                        () -> historicalApply.apply(actor, rule.id(), token)));
+                        ApplyHistoricalRule.StalePreview.class,
+                        () -> historicalApply.apply(actor.userId(), rule.id(), token)));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!Boolean.TRUE.equals(
                     jdbc.queryForObject(
@@ -101,9 +102,7 @@ class CategorizationConcurrencyIntegrationTest extends BaseIntegrationTest {
             jdbc.update("update transactions set amount = ? where id = ?", 20, row.getId());
             return task;
           });
-      var error = waiter.get(10, TimeUnit.SECONDS);
-      assertEquals(409, error.getStatusCode().value());
-      assertEquals("History or rules changed. Preview again before applying", error.getReason());
+      waiter.get(10, TimeUnit.SECONDS);
       assertTrue(rules.history(actor).isEmpty());
       var finalRow = transactionRepository.findById(row.getId()).orElseThrow();
       assertEquals("Old", finalRow.getCategory());
@@ -221,9 +220,10 @@ class CategorizationConcurrencyIntegrationTest extends BaseIntegrationTest {
           pool.submit(() -> {
             start.await();
             try {
-              historicalApply.apply(auth, rule.id(), rules.preview(auth, rule.id()).token());
-            } catch (org.springframework.web.server.ResponseStatusException conflict) {
-              assertEquals(409, conflict.getStatusCode().value());
+              historicalApply.apply(
+                  auth.userId(), rule.id(), rules.preview(auth, rule.id()).token());
+            } catch (ApplyHistoricalRule.StalePreview stale) {
+              // A newer categorization state invalidated this preview.
             }
             return null;
           }));

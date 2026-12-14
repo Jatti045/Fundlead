@@ -62,7 +62,7 @@ public class AuthService {
             authentication.register(
                 email, request.username(), request.password(), request.confirmPassword()));
     return new UserDataResponse(
-        true, "User created successfully.", UserSummaryMapper.toResponse(profile));
+        true, "User created successfully.", UserWebMapper.toResponse(profile));
   }
 
   @Transactional
@@ -103,7 +103,7 @@ public class AuthService {
   }
 
   private static LoginData loginData(Session session) {
-    return new LoginData(UserSummaryMapper.toResponse(session.profile()), session.token());
+    return new LoginData(UserWebMapper.toResponse(session.profile()), session.token());
   }
 
   private static <T> T execute(Supplier<T> operation) {

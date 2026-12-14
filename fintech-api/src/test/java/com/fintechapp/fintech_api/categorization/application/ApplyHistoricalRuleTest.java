@@ -2,10 +2,10 @@ package com.fintechapp.fintech_api.categorization.application;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule.Match;
-import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule.PreparedApplication;
-import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule.Preview;
 import com.fintechapp.fintech_api.categorization.application.ApplyHistoricalRule.Result;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.Match;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.PreparedApplication;
+import com.fintechapp.fintech_api.categorization.application.ports.HistoricalRuleFacade.Preview;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
