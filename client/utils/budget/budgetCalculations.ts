@@ -10,28 +10,10 @@ import { safeAmount } from "@/utils/transaction/helpers";
 export { safeAmount };
 
 /**
- * Computes the overspend delta using **integer-cent math** to prevent
- * floating-point drift.
- *
- * @returns The absolute difference in dollars, safe for display.
- */
-/**
  * Number of days in the given month (UTC reporting calendar).
  */
 export function daysInMonth(month: number, year: number): number {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-}
-
-/**
- * Utilization tier for a spend/limit ratio — pure decision logic that the
- * UI maps onto theme colours.
- */
-export type UtilizationTier = "safe" | "warm" | "over";
-
-export function utilizationTier(ratio: number): UtilizationTier {
-  if (ratio > 1) return "over";
-  if (ratio >= 0.8) return "warm";
-  return "safe";
 }
 
 export interface SpendSeriesPoint {
@@ -190,12 +172,4 @@ export function budgetPace({
   }
 
   return { status, pctUsed, projectedSpend, dailyLeft, remaining, overspent };
-}
-export function overspendDeltaCents(
-  limitRaw: number | string,
-  spentRaw: number | string,
-): number {
-  const limitCents = Math.round(safeAmount(limitRaw) * 100);
-  const spentCents = Math.round(safeAmount(spentRaw) * 100);
-  return Math.abs(limitCents - spentCents) / 100;
 }

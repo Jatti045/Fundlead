@@ -3,7 +3,6 @@ import {
   type TransactionItem,
   type ITransaction,
 } from "@/types/transaction/types";
-import type { IBudget } from "@/types/budget/types";
 
 /** Isolated UI-test fixtures, never imported by application routes. */
 export const ledgerTransactions: (ITransaction & TransactionItem)[] = [
@@ -85,27 +84,5 @@ export const ledgerTransactions: (ITransaction & TransactionItem)[] = [
     originalAmount: 18.45,
     originalCurrency: "USD",
     type: TransactionType.EXPENSE,
-  },
-];
-export const ledgerBudgets: IBudget[] = [
-  {
-    id: "test-groceries",
-    category: "Groceries",
-    limit: 500,
-    spent: 62.75,
-    date: new Date("2026-02-01T00:00:00Z"),
-    userId: "test",
-    createdAt: "2026-02-01",
-    updatedAt: "2026-02-01",
-  },
-  {
-    id: "test-shopping",
-    category: "Shopping",
-    limit: 200,
-    spent: 25.4,
-    date: new Date("2026-02-01T00:00:00Z"),
-    userId: "test",
-    createdAt: "2026-02-01",
-    updatedAt: "2026-02-01",
   },
 ];

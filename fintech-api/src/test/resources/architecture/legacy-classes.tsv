@@ -30,7 +30,6 @@ com.fintechapp.fintech_api.controller.HealthController	Existing HTTP boundary; p
 com.fintechapp.fintech_api.controller.InsightController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 13
 com.fintechapp.fintech_api.controller.TransactionController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 7
 com.fintechapp.fintech_api.controller.UserController	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 13
-com.fintechapp.fintech_api.dto.auth.AuthErrorResponse	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 9
 com.fintechapp.fintech_api.dto.auth.AuthenticatedUser	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 9
 com.fintechapp.fintech_api.dto.auth.ForgotPasswordRequest	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 9
 com.fintechapp.fintech_api.dto.auth.GoogleAuthRequest	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 9
@@ -110,7 +109,6 @@ com.fintechapp.fintech_api.dto.user.AiPrivacyResponse	Existing HTTP boundary; pr
 com.fintechapp.fintech_api.dto.user.AiPrivacyResponse$Data	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
 com.fintechapp.fintech_api.dto.user.ChangePasswordRequest	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
 com.fintechapp.fintech_api.dto.user.CompleteSetupRequest	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
-com.fintechapp.fintech_api.dto.user.CurrentUserResponse	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
 com.fintechapp.fintech_api.dto.user.ProfilePictureUploadResponse	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
 com.fintechapp.fintech_api.dto.user.ProfilePictureUserResponse	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
 com.fintechapp.fintech_api.dto.user.UpdateAiPrivacyRequest	Existing HTTP boundary; preserve wire contract during owning feature migration	Increment 4
@@ -129,7 +127,6 @@ com.fintechapp.fintech_api.model.PlaidItem	Existing JPA/persistence representati
 com.fintechapp.fintech_api.model.PlaidItemStatus	Existing JPA/persistence representation; separate migrated domain models	Increment 11
 com.fintechapp.fintech_api.model.RuleApplication	Existing JPA/persistence representation; separate migrated domain models	Increment 5
 com.fintechapp.fintech_api.model.Transaction	Existing JPA/persistence representation; separate migrated domain models	Increment 7
-com.fintechapp.fintech_api.model.TransactionCategory	Existing JPA/persistence representation; separate migrated domain models	Increment 7
 com.fintechapp.fintech_api.model.TransactionType	Existing JPA/persistence representation; separate migrated domain models	Increment 7
 com.fintechapp.fintech_api.model.User	Existing JPA/persistence representation; separate migrated domain models	Increment 4
 com.fintechapp.fintech_api.model.UserMonthlyIncome	Existing JPA/persistence representation; separate migrated domain models	Increment 4
