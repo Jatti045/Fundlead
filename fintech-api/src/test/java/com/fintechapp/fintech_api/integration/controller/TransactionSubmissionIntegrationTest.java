@@ -124,10 +124,17 @@ class TransactionSubmissionIntegrationTest extends BaseIntegrationTest {
         String transactionId = objectMapper.readTree(created).at("/data/transaction/id").asText();
         mockMvc.perform(delete("/api/transactions/{id}", transactionId)
                 .header(authHeaderName(), authHeader(user))).andExpect(status().isOk());
+        submit(submissionId, "Changed after deletion").andExpect(status().isConflict());
+        String replay = submit(submissionId, "Lunch").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        assertEquals(objectMapper.readTree(created), objectMapper.readTree(replay));
+        assertLedger(0, 0);
         assertEquals(1, receiptCount());
+        String originalToken = authHeader(user);
 
         mockMvc.perform(delete("/api/users/{userId}", user.getId())
                 .header(authHeaderName(), authHeader(user))).andExpect(status().isOk());
+        submit(submissionId, "Lunch", originalToken).andExpect(status().isUnauthorized());
         assertEquals(0, receiptCount());
     }
 
@@ -137,8 +144,12 @@ class TransactionSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     private ResultActions submit(UUID id, String name) throws Exception {
+        return submit(id, name, authHeader(user));
+    }
+
+    private ResultActions submit(UUID id, String name, String token) throws Exception {
         return mockMvc.perform(post("/api/transactions")
-                .header(authHeaderName(), authHeader(user))
+                .header(authHeaderName(), token)
                 .header("Idempotency-Key", id.toString())
                 .contentType(json())
                 .content(asJson(Map.of("name", name, "date", "2026-03-05T10:00:00Z",
