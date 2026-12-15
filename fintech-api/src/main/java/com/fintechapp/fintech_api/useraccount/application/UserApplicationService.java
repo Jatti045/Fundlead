@@ -5,12 +5,13 @@ import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureP
 import com.fintechapp.fintech_api.profilepicture.application.api.ProfilePictureUpload;
 import com.fintechapp.fintech_api.profilepicture.application.api.UpdatedProfilePicture;
 import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
+import com.fintechapp.fintech_api.useraccount.application.api.CurrentUser;
 import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserFinancialViews;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserProfileImages;
 
-public final class UserApplicationService {
+public final class UserApplicationService implements CurrentUser {
   private static final System.Logger logger =
       System.getLogger(UserApplicationService.class.getName());
 

@@ -12,7 +12,6 @@ import com.fintechapp.fintech_api.useraccount.application.AccountRejection;
 import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
 import com.fintechapp.fintech_api.useraccount.application.ChangePassword.PasswordChange;
 import com.fintechapp.fintech_api.useraccount.domain.ProfileImage;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
 import com.fintechapp.fintech_api.useraccount.infrastructure.web.UserWebMapper;
 import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import java.time.Instant;
@@ -34,7 +33,6 @@ class SessionRevocationIntegrationTest extends BaseIntegrationTest {
   @Autowired JwtService jwt;
   @Autowired JdbcTemplate jdbc;
   @Autowired UserWorkflow users;
-  @Autowired AuthService auth;
   @Autowired PlatformTransactionManager manager;
 
   @Value("${app.jwt.secret-key}")

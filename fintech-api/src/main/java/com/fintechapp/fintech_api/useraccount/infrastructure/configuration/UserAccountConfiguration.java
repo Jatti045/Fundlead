@@ -5,10 +5,19 @@ import com.fintechapp.fintech_api.security.JwtService;
 import com.fintechapp.fintech_api.service.FinancialCacheInvalidator;
 import com.fintechapp.fintech_api.useraccount.application.AccountAuthentication;
 import com.fintechapp.fintech_api.useraccount.application.ChangePassword;
+import com.fintechapp.fintech_api.useraccount.application.RecoveryRateLimits;
+import com.fintechapp.fintech_api.useraccount.application.RequestPasswordReset;
+import com.fintechapp.fintech_api.useraccount.application.ResetPassword;
 import com.fintechapp.fintech_api.useraccount.application.UserApplicationService;
+import com.fintechapp.fintech_api.useraccount.application.VerifyIdentity;
+import com.fintechapp.fintech_api.useraccount.application.VerifyResetCode;
 import com.fintechapp.fintech_api.useraccount.application.ports.AccountCredentialsFacade;
 import com.fintechapp.fintech_api.useraccount.application.ports.AccountDeletion;
 import com.fintechapp.fintech_api.useraccount.application.ports.AuthenticationAccounts;
+import com.fintechapp.fintech_api.useraccount.application.ports.IdentityVerifier;
+import com.fintechapp.fintech_api.useraccount.application.ports.PasswordRecoveryAccounts;
+import com.fintechapp.fintech_api.useraccount.application.ports.RecoveryBuckets;
+import com.fintechapp.fintech_api.useraccount.application.ports.RecoveryNotifications;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserFinancialViews;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserPasswordHashes;
@@ -59,5 +68,33 @@ public class UserAccountConfiguration {
   @Bean
   UserFinancialViews userFinancialViews(FinancialCacheInvalidator cache) {
     return cache::evictFinancialDataAfterCommit;
+  }
+
+  @Bean
+  VerifyIdentity verifyIdentity(IdentityVerifier verifier) {
+    return new VerifyIdentity(verifier);
+  }
+
+  @Bean
+  RecoveryRateLimits recoveryRateLimits(RecoveryBuckets buckets) {
+    return new RecoveryRateLimits(buckets);
+  }
+
+  @Bean
+  RequestPasswordReset requestPasswordReset(
+      PasswordRecoveryAccounts accounts,
+      UserPasswordHashes hashes,
+      RecoveryNotifications notifications) {
+    var random = new java.security.SecureRandom();
+    return new RequestPasswordReset(
+        accounts,
+        hashes,
+        notifications,
+        () -> String.format(java.util.Locale.ROOT, "%06d", random.nextInt(1_000_000)));
+  }
+
+  @Bean
+  ResetPassword resetPassword(PasswordRecoveryAccounts accounts, UserPasswordHashes hashes) {
+    return new ResetPassword(new VerifyResetCode(accounts, hashes), hashes);
   }
 }

@@ -17,8 +17,10 @@ import com.fintechapp.fintech_api.useraccount.application.AccountActor;
 import com.fintechapp.fintech_api.useraccount.application.AccountRejection;
 import com.fintechapp.fintech_api.useraccount.application.AccountRejection.Failure;
 import com.fintechapp.fintech_api.useraccount.application.ChangePassword.PasswordChange;
+import com.fintechapp.fintech_api.useraccount.application.api.Authentication;
+import com.fintechapp.fintech_api.useraccount.application.api.CurrentUser;
+import com.fintechapp.fintech_api.useraccount.application.api.PasswordRecovery;
 import com.fintechapp.fintech_api.useraccount.application.ports.UserAccounts.Profile;
-import com.fintechapp.fintech_api.useraccount.infrastructure.web.AuthService;
 import com.fintechapp.fintech_api.useraccount.infrastructure.workflow.UserWorkflow;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -60,9 +62,12 @@ class AuthControllerSecurityTest {
 
   @Autowired private MockMvc mockMvc;
 
-  @MockitoBean private AuthService authService;
+  @MockitoBean private Authentication authentication;
+  @MockitoBean private PasswordRecovery recovery;
 
   @MockitoBean private UserWorkflow userWorkflow;
+
+  @MockitoBean private CurrentUser currentUser;
 
   @Test
   void returnsUnauthorizedWhenTokenIsMissing() throws Exception {
@@ -123,7 +128,7 @@ class AuthControllerSecurityTest {
   @Test
   void returnsAuthenticatedUserWhenTokenIsValid() throws Exception {
     when(users.findSessionVersionById("user-123")).thenReturn(java.util.Optional.of(0L));
-    when(userWorkflow.getCurrentUser(any()))
+    when(currentUser.getCurrentUser(any()))
         .thenReturn(
             new Profile(
                 "user-123",

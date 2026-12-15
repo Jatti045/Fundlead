@@ -1,6 +1,7 @@
 package com.fintechapp.fintech_api.useraccount.adapters.identity;
 
 import com.fintechapp.fintech_api.useraccount.application.AccountAuthentication.GoogleIdentity;
+import com.fintechapp.fintech_api.useraccount.application.ports.IdentityVerifier;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import java.io.IOException;
@@ -10,14 +11,22 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GoogleIdentityVerifier {
+public class GoogleIdentityVerifier implements IdentityVerifier {
   private final GoogleIdTokenVerifier verifier;
 
   public GoogleIdentityVerifier(GoogleIdTokenVerifier verifier) {
     this.verifier = verifier;
   }
 
-  public Optional<GoogleIdentity> verify(String idToken)
+  public Optional<GoogleIdentity> verify(String idToken) {
+    try {
+      return verifyToken(idToken);
+    } catch (GeneralSecurityException | IOException failure) {
+      throw new IdentityVerifier.Unavailable(failure);
+    }
+  }
+
+  private Optional<GoogleIdentity> verifyToken(String idToken)
       throws GeneralSecurityException, IOException {
     GoogleIdToken token;
     try {
