@@ -5,8 +5,10 @@ import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.model.UserMonthlyIncome;
 import com.fintechapp.fintech_api.repository.UserMonthlyIncomeRepository;
 import com.fintechapp.fintech_api.repository.UserRepository;
+import java.math.BigDecimal;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,9 +19,11 @@ public class JpaMonthlyIncomeStore implements MonthlyIncomeStore {
   private final UserMonthlyIncomeRepository userMonthlyIncomeRepository;
 
   private final UserRepository userRepository;
+  private final JdbcTemplate jdbc;
 
   public JpaMonthlyIncomeStore(
-      UserMonthlyIncomeRepository userMonthlyIncomeRepository, UserRepository userRepository) {
+      UserMonthlyIncomeRepository userMonthlyIncomeRepository, UserRepository userRepository, JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
     this.userMonthlyIncomeRepository = userMonthlyIncomeRepository;
     this.userRepository = userRepository;
   }
@@ -36,6 +40,16 @@ public class JpaMonthlyIncomeStore implements MonthlyIncomeStore {
   @Override
   @Transactional
   public void upsertForMonth(String ownerId, Instant targetMonthStart, double income) {
+    write(ownerId, targetMonthStart, income, null);
+  }
+
+  @Override
+  @Transactional
+  public void upsertExact(String ownerId, Instant monthStart, BigDecimal amount) {
+    write(ownerId, monthStart, amount.doubleValue(), amount);
+  }
+
+  private void write(String ownerId, Instant targetMonthStart, double income, BigDecimal exact) {
     // Serialize every income write with currency changes, including direct callers.
     User lockedUser =
         userRepository
@@ -54,7 +68,20 @@ public class JpaMonthlyIncomeStore implements MonthlyIncomeStore {
             });
 
     monthlyIncome.setIncome(income);
-    userMonthlyIncomeRepository.save(monthlyIncome);
+    var saved = userMonthlyIncomeRepository.saveAndFlush(monthlyIncome);
+    // Hibernate may skip an unchanged numeric overwrite. Clear provenance even then.
+    if (exact == null) {
+      jdbc.update(
+          "UPDATE user_monthly_incomes SET income_exact = NULL, income_currency = NULL "
+              + "WHERE id = ? AND user_id = ? AND income_exact IS NOT NULL",
+          saved.getId(), ownerId);
+    } else {
+      int written = jdbc.update(
+          "UPDATE user_monthly_incomes SET income_exact = ?, income_currency = ? "
+              + "WHERE id = ? AND user_id = ?",
+          exact, lockedUser.getCurrency(), saved.getId(), ownerId);
+      if (written != 1) throw new IllegalStateException("Missing income baseline");
+    }
   }
 
   @Override

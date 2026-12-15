@@ -1,11 +1,14 @@
 package com.fintechapp.fintech_api.incomeprofile.application.ports;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 public interface MonthlyIncomeStore {
   double resolveForMonth(String ownerId, Instant monthStart);
 
   void upsertForMonth(String ownerId, Instant monthStart, double income);
+
+  void upsertExact(String ownerId, Instant monthStart, BigDecimal amount);
 
   boolean existsForUser(String ownerId);
 
