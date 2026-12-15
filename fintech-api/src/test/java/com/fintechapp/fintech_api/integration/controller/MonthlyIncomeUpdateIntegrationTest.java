@@ -106,6 +106,40 @@ class MonthlyIncomeUpdateIntegrationTest extends BaseIntegrationTest {
   }
 
   @Test
+  void exactWritesAreAtomicAndLegacyOverwritesClearProvenance() throws Exception {
+    var owner = createUser("exact-income@example.com", "Password123!", "exact-income");
+    String token = authHeader(owner);
+    String metadata = "SELECT income_exact::text || income_currency FROM user_monthly_incomes "
+        + "WHERE user_id = ?";
+    for (String invalid : List.of("12.34", "\"1.005\"", "\"-1\"", "\"1e2\"",
+        "\"12.34\",\"monthlyIncome\":10")) {
+      decimalRequest(token, invalid).andExpect(status().isBadRequest());
+    }
+    expected(owner, 0, 2025, 0, 0);
+    decimalRequest(token, "\"12.3400\"").andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.monthlyIncome").value(12.34));
+    assertEquals("12.34USD", jdbc.queryForObject(metadata, String.class, owner.getId()));
+    expected(owner, 0, 2025, 12.34, 0);
+    tx.executeWithoutResult(status -> {
+      incomeService.upsertForMonth(owner, 2024, 11, 99);
+      assertNull(jdbc.queryForObject(metadata, String.class, owner.getId()));
+      status.setRollbackOnly();
+    });
+    assertEquals("12.34USD", jdbc.queryForObject(metadata, String.class, owner.getId()));
+    update(token, 11, 2024, 12.34);
+    assertNull(jdbc.queryForObject(metadata, String.class, owner.getId()));
+    decimalRequest(token, "\"0\"").andExpect(status().isOk());
+    assertEquals("0.00USD", jdbc.queryForObject(metadata, String.class, owner.getId()));
+    expected(owner, 0, 2025, 0, 0);
+  }
+
+  private org.springframework.test.web.servlet.ResultActions decimalRequest(
+      String token, String value) throws Exception {
+    return mockMvc.perform(patch(PATH).header(authHeaderName(), token).contentType(json())
+        .content("{\"month\":11,\"year\":2024,\"monthlyIncomeDecimal\":" + value + "}"));
+  }
+
+  @Test
   void legacyUsdWritePreservesSubCentAmountInResponseAndCarryForward() throws Exception {
     var owner = createUser("income-subcent@example.com", "Password123!", "income-subcent");
     var response = update(authHeader(owner), 0, 2024, 1.005);

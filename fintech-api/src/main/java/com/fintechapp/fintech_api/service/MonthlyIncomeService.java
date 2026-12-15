@@ -3,6 +3,7 @@ package com.fintechapp.fintech_api.service;
 import com.fintechapp.fintech_api.incomeprofile.application.ports.MonthlyIncomeStore;
 import com.fintechapp.fintech_api.incomeprofile.domain.IncomeMonth;
 import com.fintechapp.fintech_api.model.User;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -37,6 +38,10 @@ public class MonthlyIncomeService {
       throw new IllegalArgumentException("Monthly income must be finite.");
     }
     store.upsertForMonth(user.getId(), monthStart(year, month), income);
+  }
+
+  public void upsertExact(User user, int year, int month, BigDecimal amount) {
+    store.upsertExact(user.getId(), monthStart(year, month), amount);
   }
 
   @Transactional(readOnly = true)

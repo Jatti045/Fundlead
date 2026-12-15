@@ -37,3 +37,15 @@ Verify fresh and populated PostgreSQL schemas. Cover the December-to-January bou
 ### Comparison fixture verification
 
 Ran `python3 docs/benchmarks/contracts.py` against the documented proposal. It checks legacy and proposed acceptance independently across zero, negatives, sub-cent USD, representative scales, trailing zeros, nonfinite strings, scientific notation and values that lose precision in a numeric response.
+
+### Approved first slice for #53
+
+On 2026-12-14 the maintainer approved opt-in decimal monthly income using ISO currency scales, rejecting excess precision and preserving legacy numbers. AC-3 covers fresh and upgraded storage, numeric overwrite, rollback, zero and year-boundary carry-forward. Implementation and level 3 architecture review apply.
+
+PATCH /api/users/me/monthly-income accepts one non-null amount. Example body
+`{"monthlyIncomeDecimal":"12.30","month":11,"year":2024}`.
+Use unsigned plain decimal strings up to 512 characters. The locked owner's Java ISO currency must define fraction digits. Require exact rescaling and numeric response round-trip, otherwise return 400. Numeric clients keep their original sub-cent behavior.
+
+The transactional update uses the existing monthly income service. V37 leaves old rows untouched. The adapter flushes the numeric baseline before attaching exact amount and currency via JDBC in the same transaction. A trigger clears metadata on old-binary income updates. Even unchanged numeric writes through the new adapter clear it. Roll out V37 before enabling decimal clients and drain old replicas first. Disable decimal clients before rollback and retain the additive schema. Existing expected and actual income readers, refunds, historical FX and report projections remain unchanged. A report cutover needs separate comparisons and approval.
+
+Verification for AC-1 through AC-3 — python3 docs/benchmarks/contracts.py passed on 01d438e. An early local architecture run rejected cross-module port access and new legacy ORM annotations. The revision restores the existing service boundary and leaves the mapped model unchanged. Local execution disconnected before retest. See PR CI for ExactIncomeTest, MonthlyIncomeUpdateIntegrationTest, DatabaseMigrationsIntegrationTest and architecture verification. Independent review pending.

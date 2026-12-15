@@ -65,8 +65,9 @@ class DatabaseMigrationsIntegrationTest {
             .toList();
     assertTrue(applied.indexOf("15") >= 0);
     assertEquals("15.1", applied.get(applied.indexOf("15") + 1));
-    assertEquals("36", applied.get(applied.size() - 1));
+    assertEquals("37", applied.get(applied.size() - 1));
     assertEquals(1, applied.stream().filter("36"::equals).count());
+    assertEquals(1, applied.stream().filter("37"::equals).count());
     jdbc.update(
         "INSERT INTO "
             + schema
@@ -83,6 +84,26 @@ class DatabaseMigrationsIntegrationTest {
         jdbc.queryForObject(
             "SELECT count(*) FROM " + schema + ".flyway_schema_history WHERE version IS NOT NULL",
             Integer.class));
+  }
+
+  @Test
+  void incomeUpgradePreservesLegacyRowsAndInvalidatesOldWriterMetadata() {
+    configuration().target("36").load().migrate();
+    String table = schema + ".user_monthly_incomes";
+    jdbc.update("INSERT INTO " + schema + ".users(id,email,password,username) VALUES "
+        + "('a','a@example.invalid','fixture','a')");
+    jdbc.update("INSERT INTO " + table + "(id,user_id,month_start,income) "
+        + "VALUES ('old','a','2025-12-01',1.005)");
+    assertEquals(1, configuration().load().migrate().migrationsExecuted);
+    String legacy = "SELECT income FROM " + table
+        + " WHERE id='old' AND income_exact IS NULL AND income_currency IS NULL";
+    assertEquals(1.005, jdbc.queryForObject(legacy, Double.class));
+    jdbc.update("UPDATE " + table + " SET income=10");
+    jdbc.update("UPDATE " + table + " SET income_exact=10.00,income_currency='USD'");
+    assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+        () -> jdbc.update("UPDATE " + table + " SET income_exact=11"));
+    jdbc.update("UPDATE " + table + " SET income=1.007");
+    assertEquals(1.007, jdbc.queryForObject(legacy, Double.class));
   }
 
   @Test
@@ -221,8 +242,8 @@ class DatabaseMigrationsIntegrationTest {
     assertThrows(
         IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "31").migrate(flyway));
-    assertEquals(5, flyway.migrate().migrationsExecuted);
-    assertEquals("36", flyway.info().current().getVersion().getVersion());
+    assertEquals(6, flyway.migrate().migrationsExecuted);
+    assertEquals("37", flyway.info().current().getVersion().getVersion());
     strategy.databaseMigrationStrategy(false, "").migrate(flyway);
   }
 
@@ -230,7 +251,7 @@ class DatabaseMigrationsIntegrationTest {
   void baselineOnlyLedgerRequiresExplicitApprovalOfItsVersion() {
     configuration().load().migrate();
     jdbc.execute("DROP TABLE " + schema + ".flyway_schema_history");
-    var flyway = configuration().baselineVersion("36").load();
+    var flyway = configuration().baselineVersion("37").load();
     flyway.baseline();
     assertThrows(
         IllegalStateException.class,
@@ -238,7 +259,7 @@ class DatabaseMigrationsIntegrationTest {
     assertThrows(
         IllegalStateException.class,
         () -> strategy.databaseMigrationStrategy(false, "34").migrate(flyway));
-    strategy.databaseMigrationStrategy(false, "36").migrate(flyway);
+    strategy.databaseMigrationStrategy(false, "37").migrate(flyway);
     assertEquals(
         1,
         jdbc.queryForObject(

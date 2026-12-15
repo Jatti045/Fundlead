@@ -7,6 +7,7 @@ import com.fintechapp.fintech_api.model.User;
 import com.fintechapp.fintech_api.repository.UserRepository;
 import com.fintechapp.fintech_api.service.IncomeCalculationService;
 import com.fintechapp.fintech_api.service.MonthlyIncomeService;
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.Optional;
 
@@ -32,6 +33,16 @@ public final class JpaIncomeBaselineStore implements IncomeBaselineStore {
 
     private ManagedOwner(User user) {
       this.user = user;
+    }
+
+    @Override
+    public String currency() {
+      return user.getCurrency();
+    }
+
+    @Override
+    public void upsertExact(YearMonth period, BigDecimal amount) {
+      incomes.upsertExact(user, period.getYear(), period.getMonthValue() - 1, amount);
     }
 
     @Override

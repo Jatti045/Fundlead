@@ -5,6 +5,7 @@ import com.fintechapp.fintech_api.dto.user.UpdateMonthlyIncomeRequest;
 import com.fintechapp.fintech_api.dto.user.UserDataResponse;
 import com.fintechapp.fintech_api.dto.user.UserSummaryResponse;
 import com.fintechapp.fintech_api.incomeupdate.application.UpdateIncomeBaseline;
+import com.fintechapp.fintech_api.incomeupdate.domain.ExactIncome;
 import com.fintechapp.fintech_api.incomeupdate.domain.IncomeBaselineChange;
 import com.fintechapp.fintech_api.incomeupdate.infrastructure.TransactionalIncomeUpdate;
 import jakarta.validation.Valid;
@@ -31,10 +32,16 @@ public class MonthlyIncomeUpdateController {
     if (actor == null || !StringUtils.hasText(actor.userId())) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
     }
+    if (request.hasDecimal()
+        && (request.monthlyIncome() != null || !request.monthlyIncomeDecimal().isString())) {
+      throw badRequest("Supply either monthlyIncome or a monthlyIncomeDecimal string.");
+    }
     try {
       var profile =
           operation.execute(
-              actor.userId(), request.monthlyIncome(), request.month(), request.year());
+              actor.userId(), request.monthlyIncome(),
+              request.hasDecimal() ? request.monthlyIncomeDecimal().asString() : null,
+              request.month(), request.year());
       return new UserDataResponse(
           true,
           "Monthly income updated successfully.",
@@ -49,6 +56,8 @@ public class MonthlyIncomeUpdateController {
               profile.actualIncome(),
               profile.createdAt(),
               profile.updatedAt()));
+    } catch (ExactIncome.Invalid exception) {
+      throw badRequest("Invalid decimal income for account currency or numeric response.");
     } catch (UpdateIncomeBaseline.OwnerNotFound exception) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found.");
     } catch (IncomeBaselineChange.MissingAmount exception) {
