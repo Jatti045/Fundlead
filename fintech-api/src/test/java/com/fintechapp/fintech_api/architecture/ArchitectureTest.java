@@ -24,6 +24,34 @@ class ArchitectureTest {
   private static final JavaClasses CLASSES =
       new ClassFileImporter().importPath(Path.of("target/classes"));
 
+  @Test
+  void authenticationBoundariesStayInward() {
+    var controller = CLASSES.get(ArchitecturePolicy.ROOT + ".controller.AuthController");
+    for (var field : controller.getFields()) {
+      String type = field.getRawType().getName();
+      assertTrue(
+          type.startsWith(ArchitecturePolicy.ROOT + ".useraccount.application.api.")
+              || type.equals(ArchitecturePolicy.ROOT + ".security.RecoveryClientSource"),
+          field::getDescription);
+    }
+    for (var name :
+        java.util.List.of(
+            "infrastructure.persistence.AccountSummaryReader",
+            "infrastructure.workflow.AuthenticationWorkflow",
+            "infrastructure.workflow.PasswordRecoveryWorkflow")) {
+      var boundary = CLASSES.get(ArchitecturePolicy.ROOT + ".useraccount." + name);
+      for (var dep : boundary.getDirectDependenciesFromSelf()) {
+        var target = dep.getTargetClass().getPackageName();
+        assertFalse(
+            target.startsWith(ArchitecturePolicy.ROOT + ".service")
+                || target.startsWith(ArchitecturePolicy.ROOT + ".useraccount.adapters")
+                || target.startsWith(ArchitecturePolicy.ROOT + ".dto")
+                || target.startsWith("org.springframework.web"),
+            dep::getDescription);
+      }
+    }
+  }
+
   static Set<String> lines(String file) throws IOException {
     return Files.readAllLines(RESOURCES.resolve(file)).stream()
         .map(String::strip)

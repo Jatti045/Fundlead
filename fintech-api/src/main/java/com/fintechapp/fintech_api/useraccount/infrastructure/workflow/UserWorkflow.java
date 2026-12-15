@@ -22,10 +22,6 @@ public class UserWorkflow {
     this.passwords = passwords;
   }
 
-  public Profile getCurrentUser(AccountActor actor) {
-    return users.getCurrentUser(actor);
-  }
-
   @Transactional
   public void deleteAccount(String userId, AccountActor actor) {
     users.deleteAccount(userId, actor);

@@ -3,6 +3,7 @@ package com.fintechapp.fintech_api.useraccount.adapters.identity;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.fintechapp.fintech_api.useraccount.application.ports.IdentityVerifier;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
@@ -89,7 +90,9 @@ class GoogleIdentityVerifierTest {
   @Test
   void providerFailureRemainsDistinctFromMalformedInput() throws Exception {
     when(sdk.verify(any(GoogleIdToken.class))).thenThrow(new IOException("provider unavailable"));
-    assertThrows(IOException.class, () -> verifier.verify(TOKEN));
+    var unavailable =
+        assertThrows(IdentityVerifier.Unavailable.class, () -> verifier.verify(TOKEN));
+    org.junit.jupiter.api.Assertions.assertInstanceOf(IOException.class, unavailable.getCause());
   }
 
   private static String syntheticToken(String claims) {

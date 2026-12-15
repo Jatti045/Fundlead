@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fintechapp.fintech_api.integration.support.BaseIntegrationTest;
 import com.fintechapp.fintech_api.model.*;
 import com.fintechapp.fintech_api.service.*;
+import com.fintechapp.fintech_api.useraccount.adapters.persistence.JdbcRecoveryBuckets;
+import com.fintechapp.fintech_api.useraccount.application.RecoveryRateLimits;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
@@ -27,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class PasswordRecoverySecurityIntegrationTest extends BaseIntegrationTest {
   @Autowired JdbcTemplate jdbc;
-  @Autowired PasswordRecoveryRateLimiter limits;
+  @Autowired RecoveryRateLimits limits;
   @Autowired PlatformTransactionManager transactionManager;
   @MockitoBean EmailService email;
   private User actor;
@@ -114,7 +116,7 @@ class PasswordRecoverySecurityIntegrationTest extends BaseIntegrationTest {
     jdbc.update(
         "UPDATE password_recovery_limits SET next_allowed_at=clock_timestamp() - INTERVAL '1"
             + " second' WHERE bucket_key=?",
-        PasswordRecoveryRateLimiter.bucketKey("request-account", address));
+        JdbcRecoveryBuckets.bucketKey("request-account", address));
     jdbc.update(
         "UPDATE password_reset_tokens SET created_at=clock_timestamp() - INTERVAL '61 seconds'"
             + " WHERE user_id=?",
@@ -302,7 +304,7 @@ class PasswordRecoverySecurityIntegrationTest extends BaseIntegrationTest {
     jdbc.update(
         "UPDATE password_recovery_limits SET window_started_at=clock_timestamp() - INTERVAL '61"
             + " minutes' WHERE bucket_key=?",
-        PasswordRecoveryRateLimiter.bucketKey("request-account", actor.getEmail()));
+        JdbcRecoveryBuckets.bucketKey("request-account", actor.getEmail()));
     assertEquals(
         200,
         call("forgot-password", Map.of("email", actor.getEmail()), "192.0.2.50")
@@ -344,14 +346,14 @@ class PasswordRecoverySecurityIntegrationTest extends BaseIntegrationTest {
     jdbc.update(
         "UPDATE password_recovery_limits SET window_started_at=clock_timestamp() - INTERVAL '16"
             + " minutes' WHERE bucket_key=?",
-        PasswordRecoveryRateLimiter.bucketKey("verify-account", actor.getEmail()));
+        JdbcRecoveryBuckets.bucketKey("verify-account", actor.getEmail()));
     assertEquals(200, verifyCode("123456", false, "192.0.2.90").getResponse().getStatus());
   }
 
   @Test
   void verificationSourceLimitCoversRotatingAccounts() throws Exception {
     for (int i = 0; i < 100; i++)
-      limits.checkVerification("absent" + i + "@example.com", "192.0.2.8");
+      assertTrue(limits.checkVerification("absent" + i + "@example.com", "192.0.2.8"));
     assertEquals(429, verifyCode("123456", true, "192.0.2.8").getResponse().getStatus());
   }
 
@@ -432,21 +434,17 @@ class PasswordRecoverySecurityIntegrationTest extends BaseIntegrationTest {
 
   @Test
   void independentLimiterInstancesShareAnAtomicSourceBudget() throws Exception {
-    var firstInstance = new PasswordRecoveryRateLimiter(jdbc);
-    var secondInstance = new PasswordRecoveryRateLimiter(jdbc);
+    var firstInstance = new RecoveryRateLimits(new JdbcRecoveryBuckets(jdbc));
+    var secondInstance = new RecoveryRateLimits(new JdbcRecoveryBuckets(jdbc));
     var results =
         parallel(
             24,
             i ->
                 new TransactionTemplate(transactionManager)
                     .execute(status -> {
-                      try {
-                        return (i % 2 == 0 ? firstInstance : secondInstance)
-                            .allowRequest("absent" + i + "@example.com", "192.0.2.10");
-                      } catch (org.springframework.web.server.ResponseStatusException e) {
-                        assertEquals(429, e.getStatusCode().value());
-                        return false;
-                      }
+                      return (i % 2 == 0 ? firstInstance : secondInstance)
+                              .request("absent" + i + "@example.com", "192.0.2.10")
+                          == RecoveryRateLimits.Admission.ACCEPT;
                     }));
     assertEquals(20, results.stream().filter(Boolean::booleanValue).count());
   }

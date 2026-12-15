@@ -181,9 +181,6 @@ com.fintechapp.fintech_api.service.IncomeCalculationService	Existing mixed workf
 com.fintechapp.fintech_api.service.MonthlyIncomeService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 4
 com.fintechapp.fintech_api.service.MonthlyInsightService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
 com.fintechapp.fintech_api.service.MonthlyInsightService$Explanation	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
-com.fintechapp.fintech_api.service.PasswordRecoveryRateLimiter	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
-com.fintechapp.fintech_api.service.PasswordRecoveryService	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
-com.fintechapp.fintech_api.service.PasswordRecoveryService$1	Existing mixed workflow/technical service; migrate owning feature slice	Increment 9
 com.fintechapp.fintech_api.service.PendingClassificationBridge	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.PendingClassificationBridge$Choices	Existing mixed workflow/technical service; migrate owning feature slice	Increment 5
 com.fintechapp.fintech_api.service.PlaidPaginationMutationException	Existing mixed workflow/technical service; migrate owning feature slice	Increment 11
