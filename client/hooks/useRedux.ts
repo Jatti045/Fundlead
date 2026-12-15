@@ -63,15 +63,6 @@ export const useAuthStatus = () => {
 const NO_TRANSACTIONS: never[] = [];
 const NO_BUDGETS: never[] = [];
 
-/** Extracts a human-readable message from an RTK Query custom error. */
-const errorMessage = (error: unknown): string | null => {
-  if (!error) return null;
-  if (typeof error === "object" && "error" in (error as any)) {
-    return String((error as any).error);
-  }
-  return null;
-};
-
 /**
  * Transactions for the selected calendar month (unfiltered page 1).
  *
@@ -84,20 +75,6 @@ export const useTransactions = () => {
   return data?.transaction ?? NO_TRANSACTIONS;
 };
 
-export const useTransactionPagination = () => {
-  const { month, year } = useCalendar();
-  const { data } = useGetTransactionsQuery(defaultTransactionArgs(month, year));
-  return (
-    data?.pagination ?? {
-      currentPage: 1,
-      totalPages: 1,
-      totalCount: 0,
-      hasNextPage: false,
-      hasPrevPage: false,
-    }
-  );
-};
-
 // Custom hooks for financial summary state selections
 export const useFinancialSummary = () => {
   const { month, year } = useCalendar();
@@ -108,15 +85,6 @@ export const useFinancialSummary = () => {
   return data ?? null;
 };
 
-export const useFinancialSummaryStatus = () => {
-  const { month, year } = useCalendar();
-  const { isFetching, error } = useGetFinancialSummaryQuery({
-    currentMonth: month,
-    currentYear: year,
-  });
-  return { isLoading: isFetching, error: errorMessage(error) };
-};
-
 // Custom hooks for budget state selections
 export const useBudgets = () => {
   const { month, year } = useCalendar();
@@ -125,15 +93,6 @@ export const useBudgets = () => {
     currentYear: year,
   });
   return data ?? NO_BUDGETS;
-};
-
-export const useBudgetStatus = () => {
-  const { month, year } = useCalendar();
-  const { isFetching, error } = useGetBudgetsQuery({
-    currentMonth: month,
-    currentYear: year,
-  });
-  return { isLoading: isFetching, error: errorMessage(error) };
 };
 
 export const useCalendar = () => {
@@ -191,17 +150,4 @@ export const useTheme = () => {
       THEME: resolvePalette(theme.selectedTheme, theme.selectedAccent, colorScheme),
     };
   }, [theme, colorScheme]);
-};
-
-// Custom hook for notification preference state selection
-export const useNotificationPreferences = () => {
-  return useAppSelector(
-    (state) => ({
-      purchaseRemindersEnabled: state.notifications.purchaseRemindersEnabled,
-      timezone: state.notifications.timezone,
-      loaded: state.notifications.loaded,
-      permissionStatus: state.notifications.permissionStatus,
-    }),
-    shallowEqual,
-  );
 };
