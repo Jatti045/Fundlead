@@ -51,6 +51,14 @@ export default function BudgetContent({
   );
   if (!report) return status;
 
+  const searchBar = (
+    <SearchBar
+      placeholder="Search budgets"
+      clearLabel="Clear budget search"
+      searchQuery={searchQuery}
+      setSearchQuery={onSearchChange}
+    />
+  );
   const allBudgets = mapReportBudgets(report);
   if (allBudgets.length === 0) {
     const hasSpendingActivity =
@@ -60,6 +68,9 @@ export default function BudgetContent({
     return (
       <>
         {status}
+        {!!searchQuery && (
+          <View style={styles.emptySearch}>{searchBar}</View>
+        )}
         {hasSpendingActivity ? (
           <BudgetHalo report={report} onSetup={onSetup} />
         ) : (
@@ -111,12 +122,7 @@ export default function BudgetContent({
         >
           Categories
         </Text>
-        <SearchBar
-          placeholder="Search budgets"
-          clearLabel="Clear budget search"
-          searchQuery={searchQuery}
-          setSearchQuery={onSearchChange}
-        />
+        {searchBar}
         {search && matching.length > 0 && (
           <Text
             accessibilityLiveRegion="polite"
@@ -197,6 +203,7 @@ export default function BudgetContent({
 
 const styles = StyleSheet.create({
   categories: { gap: BRAND.spacing.sm },
+  emptySearch: { marginBottom: BRAND.spacing.md },
   group: { gap: BRAND.spacing.xs },
   rows: { borderRadius: BRAND.radius.input, overflow: "hidden" },
   link: {

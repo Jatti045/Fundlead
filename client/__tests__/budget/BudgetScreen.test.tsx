@@ -31,6 +31,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import type { IBudget } from "@/types/budget/types";
+import { currentMonthIndex, monthAt } from "@/components/calendar/months";
 
 const textMock = Text as unknown as jest.Mock;
 const textInputMock = TextInput as unknown as jest.Mock;
@@ -322,6 +323,68 @@ describe("BudgetScreen", () => {
     });
 
     expect(renderedText("No budgets match")).toBe(true);
+  });
+
+  it("lets users clear an active search after choosing a month without budgets", async () => {
+    const current = monthAt(currentMonthIndex());
+    const budgets = [
+      makeBudget({ id: "a", category: "Food" }),
+      makeBudget({ id: "b", category: "Transport" }),
+    ];
+    mockedFetchAll.mockImplementation(async ({ currentMonth, currentYear }) => ({
+      success: true,
+      data:
+        currentMonth === current.month && currentYear === current.year
+          ? budgets
+          : [],
+    }));
+    const { tree, store } = await setup();
+    const buttons = () => tree.root.findAllByType(TouchableOpacity);
+    const button = (label: string) =>
+      buttons().find((node) => node.props.accessibilityLabel === label);
+    const input = () =>
+      tree.root
+        .findAllByType(TextInput)
+        .find((node) => node.props.accessibilityLabel === "Search budgets");
+    const category = (name: string) =>
+      buttons().find((node) =>
+        node.props.accessibilityLabel?.startsWith(`${name} budget,`),
+      );
+    const changeMonth = (action: string) => {
+      renderer.act(() => {
+        buttons()
+          .find((node) =>
+            node.props.accessibilityLabel?.startsWith("Select month, "),
+          )!
+          .props.onPress();
+      });
+      renderer.act(() => button(action)!.props.onPress());
+      renderer.act(() => button("Done selecting month")!.props.onPress());
+    };
+
+    try {
+      renderer.act(() => input()!.props.onChangeText("Food"));
+      expect(category("Food")).toBeDefined();
+      expect(category("Transport")).toBeUndefined();
+
+      changeMonth("Previous month");
+      await until(() => budgetsSettled(store));
+      expect(renderedText("No budgets yet")).toBe(true);
+      expect(renderedText("Set up my month")).toBe(true);
+      expect(input()?.props.value).toBe("Food");
+
+      renderer.act(() => button("Clear budget search")!.props.onPress());
+      expect(input()).toBeUndefined();
+      expect(button("Clear budget search")).toBeUndefined();
+
+      changeMonth("Next month");
+      await until(() => budgetsSettled(store));
+      expect(input()?.props.value).toBe("");
+      expect(category("Food")).toBeDefined();
+      expect(category("Transport")).toBeDefined();
+    } finally {
+      renderer.act(() => tree.unmount());
+    }
   });
 
   it("opens the create modal via the New Budget button", async () => {
