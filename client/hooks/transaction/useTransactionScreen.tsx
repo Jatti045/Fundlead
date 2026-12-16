@@ -91,6 +91,7 @@ export const useTransactionScreen = () => {
     hasNextPage,
     hasCurrentData,
     error: feedError,
+    loadMoreError,
   } = useTransactionSearch({
     currentMonth: calendar.month,
     currentYear: calendar.year,
@@ -262,7 +263,7 @@ export const useTransactionScreen = () => {
   );
 
   const listFooter =
-    feedError && transactions.length > 0 ? (
+    feedError && !loadMoreError && transactions.length > 0 ? (
       <TransactionFeedback
         theme={THEME}
         error
@@ -274,6 +275,7 @@ export const useTransactionScreen = () => {
       <ListFooter
         hasNextPage={hasNextPage}
         isLoadingMore={isLoadingMore}
+        loadMoreError={loadMoreError}
         hasTransactions={transactions.length > 0}
         onLoadMore={handleLoadMore}
       />

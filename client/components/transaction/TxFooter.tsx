@@ -7,11 +7,13 @@ import { BRAND } from "@/constants/ThemePalettes";
 const ListFooter = React.memo(function ListFooter({
   hasNextPage,
   isLoadingMore,
+  loadMoreError = false,
   hasTransactions,
   onLoadMore,
 }: {
   hasNextPage: boolean;
   isLoadingMore: boolean;
+  loadMoreError?: boolean;
   hasTransactions: boolean;
   onLoadMore: () => void;
 }) {
@@ -32,24 +34,31 @@ const ListFooter = React.memo(function ListFooter({
           </Text>
         </>
       ) : hasNextPage ? (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Load more transactions"
-          onPress={onLoadMore}
-          style={{
-            minHeight: BRAND.touchTarget,
-            backgroundColor: THEME.subtleSurface,
-            borderColor: THEME.border,
-            borderWidth: 1,
-            borderRadius: BRAND.radius.input,
-            justifyContent: "center",
-            paddingHorizontal: BRAND.spacing.lg,
-          }}
-        >
-          <Text style={{ color: THEME.textPrimary, fontWeight: "600" }}>
-            Load More Transactions
-          </Text>
-        </TouchableOpacity>
+        <>
+          {loadMoreError && (
+            <Text style={{ color: THEME.danger, marginBottom: BRAND.spacing.sm }}>
+              Could not load more transactions.
+            </Text>
+          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={loadMoreError ? "Retry loading more transactions" : "Load more transactions"}
+            onPress={onLoadMore}
+            style={{
+              minHeight: BRAND.touchTarget,
+              backgroundColor: THEME.subtleSurface,
+              borderColor: THEME.border,
+              borderWidth: 1,
+              borderRadius: BRAND.radius.input,
+              justifyContent: "center",
+              paddingHorizontal: BRAND.spacing.lg,
+            }}
+          >
+            <Text style={{ color: THEME.textPrimary, fontWeight: "600" }}>
+              {loadMoreError ? "Try again" : "Load More Transactions"}
+            </Text>
+          </TouchableOpacity>
+        </>
       ) : (
         <Text style={{ color: THEME.textSecondary, fontSize: 13 }}>
           No more transactions

@@ -62,16 +62,22 @@ export function useTransactionSearch({
     return result;
   }, [args, dispatch, failedImport, normalizedQuery]);
 
-  const handleLoadMore = useCallback(() => {
-    if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
-    void dispatch(api.endpoints.getTransactions.initiate(
-      { ...args, page: pagination.currentPage + 1 }, { subscribe: false },
-    ));
-  }, [args, dispatch, pagination, query.isFetching, searchPending]);
-
   const error = !searchPending && query.error && typeof query.error === "object" && "error" in query.error
     ? String(query.error.error)
     : null;
+  // Cache invalidation can refetch the last loaded page without appending.
+  const loadMoreError = Boolean(
+    error && pagination?.hasNextPage && query.originalArgs?.page === pagination.currentPage + 1,
+  );
+
+  const handleLoadMore = useCallback(() => {
+    if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
+    // A failed append keeps the previous rows cached under the same scope.
+    void dispatch(api.endpoints.getTransactions.initiate(
+      { ...args, page: pagination.currentPage + 1 },
+      { subscribe: false, forceRefetch: loadMoreError },
+    ));
+  }, [args, dispatch, loadMoreError, pagination, query.isFetching, searchPending]);
 
   return {
     searchQuery,
@@ -84,5 +90,6 @@ export function useTransactionSearch({
     hasCurrentData: !searchPending && query.currentData !== undefined,
     hasNextPage: !searchPending && (pagination?.hasNextPage ?? false),
     error,
+    loadMoreError,
   };
 }
