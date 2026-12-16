@@ -449,6 +449,38 @@ describe("TransactionScreen", () => {
     }));
   });
 
+  it.each([2, 3])("offers general recovery when revalidating page two of %i fails", async (totalPages) => {
+    const firstPage = [makeTx({ id: "1", name: "Market apples" })];
+    const { tree, store } = await setup({ transactions: firstPage, totalPages });
+    const action = (label: string) => tree.root.findAllByType(TouchableOpacity)
+      .find((button) => button.props.accessibilityLabel === label);
+    const shows = (label: string) => tree.root.findAllByType(Text)
+      .some((node) => React.Children.toArray(node.props.children).join("") === label);
+
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope([
+      makeTx({ id: "2", name: "Market pears" }),
+    ], 2, totalPages));
+    await renderer.act(async () => { action("Load more transactions")!.props.onPress(); });
+    await until(() => shows("Market pears"));
+
+    mockedTxFetch.mockRejectedValueOnce(new Error("offline"));
+    await renderer.act(async () => { store.dispatch(api.util.invalidateTags(["Transactions"])); });
+    await until(() => Boolean(action("Retry transactions")));
+    expect(mockedTxFetch).toHaveBeenCalledTimes(3);
+    expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    expect(action("Retry loading more transactions")).toBeUndefined();
+    expect(action("Retry transactions")?.props.accessibilityRole).toBe("button");
+    expect(shows("Market apples")).toBe(true);
+    expect(shows("Market pears")).toBe(true);
+
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope(firstPage, 1, totalPages));
+    await renderer.act(async () => { action("Retry transactions")!.props.onPress(); });
+    await until(() => shows("Market apples") && !shows("Market pears"));
+    expect(mockedTxFetch).toHaveBeenCalledTimes(4);
+    expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+    expect(action("Retry transactions")).toBeUndefined();
+  });
+
   it("keeps cached rows after refresh failure and retries the existing feed", async () => {
     await setup({ transactions: [makeTx({ name: "Coffee" })] });
     mockedTxFetch.mockRejectedValue(new Error("offline"));

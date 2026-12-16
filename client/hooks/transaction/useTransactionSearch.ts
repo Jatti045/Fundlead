@@ -65,7 +65,10 @@ export function useTransactionSearch({
   const error = !searchPending && query.error && typeof query.error === "object" && "error" in query.error
     ? String(query.error.error)
     : null;
-  const loadMoreError = Boolean(error && (query.originalArgs?.page ?? 1) > 1);
+  // Cache invalidation can refetch the last loaded page without appending.
+  const loadMoreError = Boolean(
+    error && pagination?.hasNextPage && query.originalArgs?.page === pagination.currentPage + 1,
+  );
 
   const handleLoadMore = useCallback(() => {
     if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
