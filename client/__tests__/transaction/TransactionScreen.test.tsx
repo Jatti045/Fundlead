@@ -17,6 +17,7 @@ import React from "react";
 import renderer from "react-test-renderer";
 import { Provider } from "react-redux";
 import { configureTestStore as configureStore } from "@/testUtils/configureTestStore";
+import { registerRendererCleanup } from "@/testUtils/rendererCleanup";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AlertProvider } from "@/utils/themedAlert";
 import transactionApi from "@/api/transaction";
@@ -74,6 +75,7 @@ jest.mock("@/api/financialSummary", () => ({
 
 const mockedTxFetch = transactionApi.fetchAll as jest.Mock;
 const mockedBudgetFetch = budgetApi.fetchAll as jest.Mock;
+const trackStore = registerRendererCleanup();
 
 const makeTx = (overrides: Partial<TransactionItem> = {}): TransactionItem => ({
   id: "t-1",
@@ -86,17 +88,17 @@ const makeTx = (overrides: Partial<TransactionItem> = {}): TransactionItem => ({
   ...overrides,
 });
 
-const txEnvelope = (items: TransactionItem[]) => ({
+const txEnvelope = (items: TransactionItem[], page = 1, totalPages = 1) => ({
   success: true,
   message: "ok",
   data: {
     transaction: items,
     pagination: {
-      currentPage: 1,
-      totalPages: 1,
-      totalCount: items.length,
-      hasNextPage: false,
-      hasPrevPage: false,
+      currentPage: page,
+      totalPages,
+      totalCount: items.length * totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
       limit: 20,
     },
   },
@@ -120,7 +122,7 @@ async function setup(options?: { transactions?: TransactionItem[] }) {
   // API modules deliver the seed data (replaces old slice dispatches).
   mockedTxFetch.mockResolvedValue(txEnvelope(options?.transactions ?? []));
 
-  const store = makeStore();
+  const store = trackStore(makeStore());
   store.dispatch(setMonthYear({ month: 1, year: 2026 }));
 
   let tree!: renderer.ReactTestRenderer;
@@ -303,8 +305,7 @@ describe("Transactions → Review imports", () => {
     await press(actionWithText(tree.root.findAllByType(TouchableOpacity), "Review imports"));
   };
 
-  afterEach(async () => {
-    await renderer.act(async () => { tree?.unmount(); });
+  afterEach(() => {
     jest.restoreAllMocks();
   });
 
@@ -375,6 +376,75 @@ describe("Transactions → Review imports", () => {
 });
 
 describe("TransactionScreen", () => {
+  it("retries an older page in the active search without discarding loaded rows", async () => {
+    const { tree } = await setup({ transactions: [makeTx()] });
+    const lastPageResponse = txEnvelope([
+      makeTx({ id: "3", name: "Market bread" }),
+    ], 3, 3);
+    mockedTxFetch.mockClear();
+    mockedTxFetch
+      .mockResolvedValueOnce(txEnvelope([makeTx({ id: "1", name: "Market apples" })], 1, 3))
+      .mockResolvedValueOnce(txEnvelope([makeTx({ id: "2", name: "Market pears" })], 2, 3))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"));
+
+    const action = (label: string) => tree.root.findAllByType(TouchableOpacity)
+      .find((button) => button.props.accessibilityLabel === label);
+    const shows = (label: string) => tree.root.findAllByType(Text)
+      .some((node) => React.Children.toArray(node.props.children).join("") === label);
+    const press = async (label: string) => {
+      const button = action(label);
+      expect(button?.props.accessibilityRole).toBe("button");
+      await renderer.act(async () => { button!.props.onPress(); });
+    };
+    const more = "Load more transactions";
+    const retry = "Retry loading more transactions";
+
+    renderer.act(() => { searchInput()!.onChangeText("Market"); });
+    await until(() => shows("Market apples") && Boolean(action(more)));
+    await press(more);
+    await until(() => shows("Market pears"));
+    await press(more);
+    await until(() => shows("Could not load transactions.") || shows("Could not load more transactions."));
+    expect(shows("Could not load more transactions.")).toBe(true);
+    expect(shows("Market apples")).toBe(true);
+    expect(shows("Market pears")).toBe(true);
+
+    await press(retry);
+    await until(() => Boolean(action(retry)) && mockedTxFetch.mock.calls.length === 4);
+    const lastPage = gatedResponse(lastPageResponse);
+    mockedTxFetch.mockReturnValueOnce(lastPage.promise);
+    await press(retry);
+    await until(() => shows("Loading more..."));
+    expect(action(retry)).toBeUndefined();
+    expect(shows("Market apples")).toBe(true);
+    expect(shows("Market pears")).toBe(true);
+    await renderer.act(async () => {
+      lastPage.resolve(lastPageResponse);
+    });
+    await until(() => shows("Market bread"));
+    expect(action(retry)).toBeUndefined();
+    expect(shows("Could not load more transactions.")).toBe(false);
+    expect(shows("Market apples")).toBe(true);
+    expect(shows("Market pears")).toBe(true);
+    expect(mockedTxFetch.mock.calls.map(([args]) => args)).toEqual(
+      [1, 2, 3, 3, 3].map((page) =>
+        expect.objectContaining({
+          currentMonth: 1, currentYear: 2026, searchQuery: "Market", page,
+        }),
+      ),
+    );
+
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope([
+      makeTx({ id: "1", name: "Market apples" }),
+    ], 1, 3));
+    await renderer.act(async () => { await refreshControlProps()!.onRefresh(); });
+    await until(() => shows("Market apples") && !shows("Market pears") && !shows("Market bread"));
+    expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({
+      currentMonth: 1, currentYear: 2026, searchQuery: "Market", page: 1,
+    }));
+  });
+
   it("keeps cached rows after refresh failure and retries the existing feed", async () => {
     await setup({ transactions: [makeTx({ name: "Coffee" })] });
     mockedTxFetch.mockRejectedValue(new Error("offline"));

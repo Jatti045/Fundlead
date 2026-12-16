@@ -72,6 +72,7 @@ export function useTransactionSearch({
   const error = !searchPending && query.error && typeof query.error === "object" && "error" in query.error
     ? String(query.error.error)
     : null;
+  const loadMoreError = Boolean(error && (query.originalArgs?.page ?? 1) > 1);
 
   return {
     searchQuery,
@@ -84,5 +85,6 @@ export function useTransactionSearch({
     hasCurrentData: !searchPending && query.currentData !== undefined,
     hasNextPage: !searchPending && (pagination?.hasNextPage ?? false),
     error,
+    loadMoreError,
   };
 }
