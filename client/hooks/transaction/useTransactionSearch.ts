@@ -62,17 +62,19 @@ export function useTransactionSearch({
     return result;
   }, [args, dispatch, failedImport, normalizedQuery]);
 
-  const handleLoadMore = useCallback(() => {
-    if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
-    void dispatch(api.endpoints.getTransactions.initiate(
-      { ...args, page: pagination.currentPage + 1 }, { subscribe: false },
-    ));
-  }, [args, dispatch, pagination, query.isFetching, searchPending]);
-
   const error = !searchPending && query.error && typeof query.error === "object" && "error" in query.error
     ? String(query.error.error)
     : null;
   const loadMoreError = Boolean(error && (query.originalArgs?.page ?? 1) > 1);
+
+  const handleLoadMore = useCallback(() => {
+    if (searchPending || query.isFetching || !pagination?.hasNextPage) return;
+    // A failed append keeps the previous rows cached under the same scope.
+    void dispatch(api.endpoints.getTransactions.initiate(
+      { ...args, page: pagination.currentPage + 1 },
+      { subscribe: false, forceRefetch: loadMoreError },
+    ));
+  }, [args, dispatch, loadMoreError, pagination, query.isFetching, searchPending]);
 
   return {
     searchQuery,

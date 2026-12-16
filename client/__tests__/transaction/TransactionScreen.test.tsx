@@ -117,10 +117,10 @@ function makeStore() {
   });
 }
 
-async function setup(options?: { transactions?: TransactionItem[] }) {
+async function setup(options?: { transactions?: TransactionItem[]; totalPages?: number }) {
   // Mounting the screen subscribes to getTransactions/getBudgets; the mocked
   // API modules deliver the seed data (replaces old slice dispatches).
-  mockedTxFetch.mockResolvedValue(txEnvelope(options?.transactions ?? []));
+  mockedTxFetch.mockResolvedValue(txEnvelope(options?.transactions ?? [], 1, options?.totalPages));
 
   const store = trackStore(makeStore());
   store.dispatch(setMonthYear({ month: 1, year: 2026 }));
@@ -376,14 +376,20 @@ describe("Transactions → Review imports", () => {
 });
 
 describe("TransactionScreen", () => {
-  it("retries an older page in the active search without discarding loaded rows", async () => {
-    const { tree } = await setup({ transactions: [makeTx()] });
+  it.each([
+    { scope: "the unfiltered month", searchQuery: "" },
+    { scope: "the active search", searchQuery: "Market" },
+  ])("retries an older page in $scope without discarding loaded rows", async ({ searchQuery }) => {
+    const firstPage = [makeTx({ id: "1", name: "Market apples" })];
+    const { tree } = await setup({ transactions: searchQuery ? [makeTx()] : firstPage, totalPages: 3 });
     const lastPageResponse = txEnvelope([
       makeTx({ id: "3", name: "Market bread" }),
     ], 3, 3);
-    mockedTxFetch.mockClear();
+    if (searchQuery) {
+      mockedTxFetch.mockClear();
+      mockedTxFetch.mockResolvedValueOnce(txEnvelope(firstPage, 1, 3));
+    }
     mockedTxFetch
-      .mockResolvedValueOnce(txEnvelope([makeTx({ id: "1", name: "Market apples" })], 1, 3))
       .mockResolvedValueOnce(txEnvelope([makeTx({ id: "2", name: "Market pears" })], 2, 3))
       .mockRejectedValueOnce(new Error("offline"))
       .mockRejectedValueOnce(new Error("still offline"));
@@ -400,7 +406,7 @@ describe("TransactionScreen", () => {
     const more = "Load more transactions";
     const retry = "Retry loading more transactions";
 
-    renderer.act(() => { searchInput()!.onChangeText("Market"); });
+    if (searchQuery) renderer.act(() => { searchInput()!.onChangeText(searchQuery); });
     await until(() => shows("Market apples") && Boolean(action(more)));
     await press(more);
     await until(() => shows("Market pears"));
@@ -430,18 +436,16 @@ describe("TransactionScreen", () => {
     expect(mockedTxFetch.mock.calls.map(([args]) => args)).toEqual(
       [1, 2, 3, 3, 3].map((page) =>
         expect.objectContaining({
-          currentMonth: 1, currentYear: 2026, searchQuery: "Market", page,
+          currentMonth: 1, currentYear: 2026, searchQuery, page,
         }),
       ),
     );
 
-    mockedTxFetch.mockResolvedValueOnce(txEnvelope([
-      makeTx({ id: "1", name: "Market apples" }),
-    ], 1, 3));
+    mockedTxFetch.mockResolvedValueOnce(txEnvelope(firstPage, 1, 3));
     await renderer.act(async () => { await refreshControlProps()!.onRefresh(); });
     await until(() => shows("Market apples") && !shows("Market pears") && !shows("Market bread"));
     expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({
-      currentMonth: 1, currentYear: 2026, searchQuery: "Market", page: 1,
+      currentMonth: 1, currentYear: 2026, searchQuery, page: 1,
     }));
   });
 

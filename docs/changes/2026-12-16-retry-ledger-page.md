@@ -36,3 +36,17 @@ The fix ships with the mobile JavaScript client through the normal release proce
 ## Independent review and disposition
 
 Pending separate evening review.
+
+### December 16 evening review
+
+Reviewed PR #94 using the independent pull request and level 2 standard architecture workflows. The base and merge base were `bbac04792fa383eaa3a8908dcf7d21213ce41da9`, the original head was `91d7698227096ded9bcf13f1eb62b876d1c8f753`, and GitHub's merge candidate was `a594f31af57b0654d10796f5f42b2e9959dcb06e`. [Original engineering verification](https://github.com/Jatti045/Fundleaf/actions/runs/49855381917) passed all four jobs.
+
+AR-02 (medium severity, high confidence, confirmed client defect, blocks AC-2). `client/hooks/transaction/useTransactionSearch.ts:66` dispatches the next page without a forced refetch. `client/store/api/apiSlice.ts:297` allows a cache hit when the requested page matches the last request and the view has no search or filters. A failed append leaves that page in `originalArgs` while the last successful pages and fulfillment timestamp stay cached. The footer is visible, but pressing it can skip the request indefinitely. The active-search test exercises a path where the endpoint always refetches. The targeted remedy is to force the append only when retrying a failed page and exercise both scopes through the Transactions route. [Original automated finding](https://github.com/Jatti045/Fundleaf/pull/94#discussion_r4950004151)
+
+Reviewer-authored remediation sets `forceRefetch` only for a failed append. The action still uses the last successful page to calculate the next page and reuses the active ledger query arguments. This keeps the request inside the existing client cache and API boundaries. The request-in-flight guard and the page-one reset path remain in use.
+
+The synthetic route regression failed on the original implementation only in the unfiltered month: pressing retry produced no fourth API call. With the remediation, both unfiltered and search scenarios pass. Each asserts requests for pages `1, 2, 3, 3, 3`, preservation of the first two pages during failure and retry, and a deliberate refresh from page one. The existing page-one error recovery assertion also passes. Native rendering and screen-reader behavior were unavailable without an Android device or emulator.
+
+Local verification on Node 24 passed all 703 Jest tests across 72 suites, TypeScript, Expo lint with zero warnings allowed, and the offline Android JavaScript bundle with a synthetic API URL.
+
+Fresh engineering verification and independent re-review are required at the remediated revision before the human merge decision.
