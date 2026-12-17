@@ -90,9 +90,7 @@ export default function FilterTransaction({
       accessibilityRole="button"
       accessibilityLabel={option.accessibility}
       accessibilityState={{ selected: filterCategoryId === option.id }}
-      onPress={() =>
-        option.id === "all" ? clearFilters() : setFilterCategoryId(option.id)
-      }
+      onPress={() => setFilterCategoryId(option.id)}
       style={chip(filterCategoryId === option.id)}
     >
       <Text
@@ -294,11 +292,9 @@ export default function FilterTransaction({
               selected: filterCategoryId === option.id,
             }}
             onPress={() => {
-              if (option.id === "all") clearFilters();
-              else
-                setFilterCategoryId(
-                  filterCategoryId === option.id ? "all" : option.id,
-                );
+              setFilterCategoryId(
+                filterCategoryId === option.id ? "all" : option.id,
+              );
               setShowMoreModal(false);
             }}
             style={{
