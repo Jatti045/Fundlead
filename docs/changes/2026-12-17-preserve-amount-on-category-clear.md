@@ -34,3 +34,15 @@ This is a mobile JavaScript interaction change. It uses the existing API, cache 
 ## Independent review and disposition
 
 Pending separate evening review.
+
+### December 17 independent review
+
+The evening reviewer applied the pull request review, level 2 architecture review, and implementation workflow for this record-only update. The reviewed code head was `02b0f83449e2050f8acef1b7caea80b6b6f1ace6` against `main` at `e28f3eece4fde54137eda214627beb83fcd16cc8`. GitHub's candidate `e828712f05e64cec4f2b65e0360761297fb3e481` had those exact parents and the same tree as the code head.
+
+- AC-1 and AC-2: The two synthetic Expo Router Transactions regressions failed against the base because each control blanked the minimum input. Both passed against the candidate and verified the retained range and the all-category query with the same search and reporting period. Selecting All Categories also closed the sheet.
+- AC-3: The dedicated reset cleared both amount inputs and the selected transaction kind, then requested unbounded, all-category results for the same search and period.
+- The review traced category selection and the reset through the screen hook, query arguments, cache key, and existing API serialization. The handlers leave amount parsing, reporting scope, and the API contract intact. No material findings or code remediation resulted from the review.
+- Local TypeScript, zero-warning Expo lint, whitespace validation, and the change-record validator with the actual PR metadata passed. The [original candidate's CI run](https://github.com/Jatti045/Fundleaf/actions/runs/50109997062) passed Change record, Backend verification, Client verification (707 tests and an Android JavaScript bundle), and Backend release image rehearsal.
+- The first local full run passed 706 of 707 tests and hit the same Home report invalidation assertion reported at noon. The Transactions screen suite passed. The Home suite passed all 17 tests when run alone on both the unchanged base and the candidate tree. The Home test and the code it exercises are outside this diff.
+
+Native Android interaction remains unverified. This follow-up records evidence for the reviewed code. See [PR #95](https://github.com/Jatti045/Fundleaf/pull/95/checks) for checks on the final revision. Integration requires James's approval of that revision.
