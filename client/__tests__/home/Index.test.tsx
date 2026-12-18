@@ -28,9 +28,13 @@ import themeReducer from "@/store/slices/themeSlice";
 import { ScrollView, Text, TouchableOpacity } from "react-native";
 import { TransactionType } from "@/types/transaction/types";
 import type { ITransaction } from "@/types/transaction/types";
-import type { IFinancialSummary } from "@/types/financialSummary/types";
+import type {
+  IFinancialReport,
+  IFinancialSummary,
+} from "@/types/financialSummary/types";
 import type { IBudget } from "@/types/budget/types";
 import type { IRecurringPayment } from "@/types/recurring/types";
+import { homeReport } from "@/test-fixtures/homeReport";
 
 const textMock = Text as unknown as jest.Mock;
 const touchableOpacityMock = TouchableOpacity as unknown as jest.Mock;
@@ -70,7 +74,7 @@ jest.mock("@/api/financialSummary", () => {
             summary: result.data,
             daily: [],
             categories: [],
-            budgets: [],
+            budgets: result.budgets ?? [],
             previousPeriod: {},
           },
         };
@@ -168,6 +172,7 @@ async function setup(options?: {
   historical?: boolean;
   user?: IUser;
   empty?: boolean;
+  reportBudgets?: IFinancialReport["budgets"];
 }) {
   const store = makeStore();
   if (options?.user) {
@@ -192,6 +197,7 @@ async function setup(options?: {
   mockedSummaryFetch.mockResolvedValue({
     data: makeSummary(options?.empty ? { monthlyIncome: 0 } : {}),
     transactionCount: options?.empty ? 0 : 1,
+    budgets: options?.reportBudgets,
   });
   mockedBudgetFetch.mockResolvedValue({
     data: options?.withBudgets ? [makeBudget()] : [],
@@ -268,6 +274,72 @@ beforeEach(async () => {
 });
 
 describe("Index", () => {
+  it.each([
+    {
+      remaining: [10, -7, -11, -2, -19, 25, -50],
+      visible: ["Utilities", "Dining", "Travel", "Fuel"],
+    },
+    {
+      remaining: [10, -7, 14, 18, 20, 25, -50],
+      visible: ["Travel", "Groceries", "Dining"],
+    },
+  ])("shows the relevant budget categories on Home ($visible)", async ({
+    remaining,
+    visible,
+  }) => {
+    const { router } = require("expo-router");
+    router.push.mockClear();
+    const categories = [
+      "Groceries",
+      "Travel",
+      "Dining",
+      "Fuel",
+      "Utilities",
+      "Shopping",
+      "Other",
+    ];
+    const reportBudgets = categories.map((category, index) => {
+      const limit = category === "Other" ? 0 : 100;
+      const spent = limit - remaining[index];
+      return {
+        ...homeReport.budgets[0],
+        id: category,
+        category,
+        limit,
+        spent,
+        remaining: remaining[index],
+        utilizationPercentage: limit ? spent : null,
+      };
+    });
+    const { tree, store } = await setup({ historical: true, reportBudgets });
+    const press = (label: string) => {
+      const button = tree.root
+        .findAllByType(TouchableOpacity)
+        .find((node) => node.props.accessibilityLabel === label);
+      expect(button).toBeDefined();
+      renderer.act(() => button!.props.onPress());
+    };
+    const visibleCategories = () =>
+      tree.root
+        .findAllByType(Text)
+        .map((node) => node.props.children)
+        .filter((label) => categories.includes(label));
+
+    expect(visibleCategories()).toEqual([]);
+    if (visible.length === 4) {
+      expect(renderedText("4 categories over budget")).toBe(true);
+    }
+    press("Budget category details");
+    expect(visibleCategories()).toEqual(visible);
+    press("View budgets");
+    expect(router.push).toHaveBeenCalledWith("/(tabs)/budget");
+    expect(store.getState().calendar).toMatchObject({ month: 1, year: 2026 });
+    press("Budget category details");
+    expect(visibleCategories()).toEqual([]);
+    expect(mockedSummaryFetch).toHaveBeenCalledTimes(1);
+    renderer.act(() => tree.unmount());
+  });
+
   it("keeps the dashboard usable when bills fail and retries them independently", async () => {
     mockedRecurringFetch.mockRejectedValue(new Error("offline"));
     await setup();

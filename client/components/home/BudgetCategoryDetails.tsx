@@ -15,7 +15,7 @@ export default function BudgetCategoryDetails({
   const { THEME } = useTheme();
   return (
     <View>
-      {budgets.slice(0, 3).map(({ id, category, remaining }) => (
+      {budgets.map(({ id, category, remaining }) => (
         <View key={id} style={[styles.row, { borderColor: THEME.border }]}>
           <Text
             style={[TYPE.body, { color: THEME.textPrimary, flexShrink: 1 }]}
