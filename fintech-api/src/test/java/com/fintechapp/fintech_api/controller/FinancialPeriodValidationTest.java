@@ -29,8 +29,8 @@ class FinancialPeriodValidationTest {
 
   private static Stream<Arguments> invalidPeriods() {
     return Stream.of(
-        Arguments.of(null, "2026"),
-        Arguments.of("0", null),
+        Arguments.of((String) null, "2026"),
+        Arguments.of("0", (String) null),
         Arguments.of("", "2026"),
         Arguments.of("0", ""),
         Arguments.of("garbage", "2026"),
