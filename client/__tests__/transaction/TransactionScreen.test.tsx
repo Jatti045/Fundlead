@@ -513,6 +513,77 @@ describe("TransactionScreen", () => {
     expect(renderedText("Coffee")).toBe(true); // row name
   });
 
+  it.each(["All chip", "category sheet"])(
+    "preserves the amount range when clearing the category from the %s",
+    async (control) => {
+      const { tree } = await setup({ transactions: [makeTx()] });
+      const button = (label: string) =>
+        tree.root.findAllByType(TouchableOpacity)
+          .find((node) => node.props.accessibilityLabel === label);
+      const input = (label: string) =>
+        tree.root.findAllByType(TextInput)
+          .find((node) => node.props.accessibilityLabel === label);
+      const press = async (label: string) => {
+        await renderer.act(async () => { button(label)!.props.onPress(); });
+      };
+      const ledgerScope = {
+        currentMonth: 1,
+        currentYear: 2026,
+        page: 1,
+        searchQuery: "Coffee",
+      };
+
+      await press("Amount filters");
+      await renderer.act(async () => {
+        input("Search transactions")!.props.onChangeText("Coffee");
+        input("Minimum amount")!.props.onChangeText("5");
+        input("Maximum amount")!.props.onChangeText("20");
+      });
+      await press("More category filters");
+      await until(() => Boolean(button("Select Food")));
+      await press("Select Food");
+      await until(() => mockedTxFetch.mock.calls.some(([args]) =>
+        args.category === "food" && args.searchQuery === "Coffee",
+      ));
+      expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({
+        ...ledgerScope,
+        category: "food",
+        minAmount: 5,
+        maxAmount: 20,
+      }));
+
+      if (control === "category sheet") await press("More category filters");
+      mockedTxFetch.mockClear();
+      await press(control === "All chip" ? "All categories" : "Select All Categories");
+
+      expect(input("Minimum amount")?.props.value).toBe("5");
+      expect(input("Maximum amount")?.props.value).toBe("20");
+      expect(button("More category filters")?.props.accessibilityState.expanded).toBe(false);
+      expect(button("All categories")?.props.accessibilityState.selected).toBe(true);
+      expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({
+        ...ledgerScope,
+        category: null,
+        minAmount: 5,
+        maxAmount: 20,
+      }));
+
+      await press("Filter by Income");
+      await press("Clear filters");
+
+      expect(input("Minimum amount")?.props.value).toBe("");
+      expect(input("Maximum amount")?.props.value).toBe("");
+      expect(button("All categories")?.props.accessibilityState.selected).toBe(true);
+      expect(button("Clear filters")).toBeUndefined();
+      expect(mockedTxFetch).toHaveBeenLastCalledWith(expect.objectContaining({
+        ...ledgerScope,
+        category: null,
+        minAmount: null,
+        maxAmount: null,
+      }));
+      expect(mockedTxFetch.mock.lastCall?.[0].ledgerKind).toBeUndefined();
+    },
+  );
+
   it("shows the empty state when nothing matches", async () => {
     await setup({ transactions: [] });
 
