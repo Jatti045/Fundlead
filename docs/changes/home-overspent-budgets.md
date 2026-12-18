@@ -30,3 +30,10 @@ The expanded card can grow when more than three categories are over budget. Posi
 ## Independent review and disposition
 
 Pending separate evening review.
+
+### December 18 independent review
+
+- Reviewed PR #102 in a separate session under the pull request review workflow with a Level 2 architecture assessment. Reviewed code head `3955a6f01836e19cf799b6c4e537220cd4d7267b`, base and merge base `7a91cda3fee917b2a885c96309d67d21518227ff`, and merge candidate `666a630e00e5adca5bf6538ad3ab5dee51bb2c1b`. The candidate and reviewed head had identical trees.
+- AC-1 and AC-2 are covered by the Home route tests and the preview selection logic. The positive-limit filter and urgency comparator still govern eligibility and order. For AC-3, the tests exercise expansion, collapse, the Budgets link, the retained reporting month, and reuse of the loaded report. The Budgets route reads that same calendar state. No material findings or code changes resulted from review.
+- [Engineering verification](https://github.com/Jatti045/Fundleaf/actions/runs/50345679301) passed the Change record, Client verification, Backend verification, and Backend release image rehearsal jobs on the reviewed code candidate. Client CI passed 709 tests across 72 suites, TypeScript, lint, and the synthetic Android bundle smoke check. The local change-record validator also passed. Native device verification remains outstanding.
+- The [GitHub Codex screening review](https://github.com/Jatti045/Fundleaf/pull/102#issuecomment-7847629686) completed on the reviewed code head with no findings. This follow-up records the separate engineering review and changes only this document. Integration awaits fresh CI on the updated candidate and explicit human approval of the final PR head.
