@@ -12,6 +12,8 @@ import {
   summarizeBudgetLimits,
 } from "@/utils/budget/summarizeBudgetLimits";
 
+const MINIMUM_PREVIEW_SIZE = 3;
+
 export default function BudgetOverview({
   report,
   onOpenBudgets,
@@ -100,7 +102,10 @@ export default function BudgetOverview({
         expanded && (
           <>
             <BudgetCategoryDetails
-              budgets={ordered}
+              budgets={ordered.slice(
+                0,
+                Math.max(MINIMUM_PREVIEW_SIZE, over.length),
+              )}
               currency={report.currency}
             />
             <TouchableOpacity
